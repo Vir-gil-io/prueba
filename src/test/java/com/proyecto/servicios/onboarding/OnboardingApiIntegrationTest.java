@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -282,6 +283,16 @@ class OnboardingApiIntegrationTest {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
         mvc.perform(get("/ruta/que/no/existe")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void swaggerMuestraOpcionalesTodosLosFiltrosDeGetClientes() throws Exception {
+        // Springdoc junta en una sola operación los cinco GET /clientes (lista y búsquedas por clave única).
+        // Si alguno de sus parámetros queda obligatorio, Swagger UI no deja ejecutar la consulta de la lista.
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/clientes'].get.parameters[?(@.required == true)]").isEmpty())
+                .andExpect(jsonPath("$.paths['/clientes'].get.parameters[*].name",
+                        hasItems("curp", "rfc", "correo", "numeroCuenta", "nombre", "activo", "fechaDesde")));
     }
 
     private String registrar(RegistroClienteRequest request) throws Exception {

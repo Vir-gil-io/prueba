@@ -63,8 +63,11 @@ public class ClienteController {
         return ResponseEntity.created(ubicacion).body(respuesta);
     }
 
-    @Operation(summary = "Consultar clientes", description = "Paginado. Filtros opcionales: nombre, apellidoPaterno, "
-            + "apellidoMaterno (coincidencia exacta sin distinguir acentos ni mayúsculas), activo y rango de fechas de registro.")
+    @Operation(summary = "Consultar clientes", description = "Todos los parámetros son opcionales. "
+            + "Sin curp, rfc, correo ni numeroCuenta devuelve la lista paginada, filtrada por nombre, apellidoPaterno, "
+            + "apellidoMaterno (coincidencia exacta sin distinguir acentos ni mayúsculas), activo y rango de fechas de "
+            + "registro. Con alguno de esos cuatro devuelve un solo cliente buscado por esa clave única e ignora los "
+            + "demás filtros; si se envían varios, la prioridad es curp, rfc, correo y numeroCuenta.")
     @GetMapping(params = {"!curp", "!rfc", "!correo", "!numeroCuenta"})
     public ResponseEntity<PaginaResponse<ClienteResponse>> buscar(
             @RequestParam(required = false) @Size(max = 50, message = "no debe exceder 50 caracteres") String nombre,
@@ -80,28 +83,32 @@ public class ClienteController {
         return ResponseEntity.ok(clienteService.buscar(filtro, pagina, tamanio));
     }
 
+    // En las búsquedas por clave única, required = false solo afecta a la documentación: la condición
+    // params de @GetMapping ya garantiza que el parámetro llega. Springdoc junta estos métodos con buscar()
+    // en una sola operación GET /clientes; si quedaran obligatorios, Swagger UI no dejaría consultar la lista.
     @Operation(summary = "Buscar un cliente por CURP")
     @GetMapping(params = "curp")
-    public ResponseEntity<ClienteResponse> buscarPorCurp(@RequestParam @Curp String curp) {
+    public ResponseEntity<ClienteResponse> buscarPorCurp(@RequestParam(required = false) @Curp String curp) {
         return ResponseEntity.ok(clienteService.obtenerPorCurp(curp));
     }
 
     @Operation(summary = "Buscar un cliente por RFC")
     @GetMapping(params = {"rfc", "!curp"})
-    public ResponseEntity<ClienteResponse> buscarPorRfc(@RequestParam @Rfc String rfc) {
+    public ResponseEntity<ClienteResponse> buscarPorRfc(@RequestParam(required = false) @Rfc String rfc) {
         return ResponseEntity.ok(clienteService.obtenerPorRfc(rfc));
     }
 
     @Operation(summary = "Buscar un cliente por correo electrónico")
     @GetMapping(params = {"correo", "!curp", "!rfc"})
-    public ResponseEntity<ClienteResponse> buscarPorCorreo(@RequestParam @CorreoElectronico String correo) {
+    public ResponseEntity<ClienteResponse> buscarPorCorreo(@RequestParam(required = false) @CorreoElectronico String correo) {
         return ResponseEntity.ok(clienteService.obtenerPorCorreo(correo));
     }
 
     @Operation(summary = "Buscar el cliente dueño de un número de cuenta")
     @GetMapping(params = {"numeroCuenta", "!curp", "!rfc", "!correo"})
     public ResponseEntity<ClienteResponse> buscarPorNumeroCuenta(
-            @RequestParam @Pattern(regexp = "^\\d{10}$", message = "debe contener exactamente 10 dígitos") String numeroCuenta) {
+            @RequestParam(required = false) @Pattern(regexp = "^\\d{10}$", message = "debe contener exactamente 10 dígitos")
+            String numeroCuenta) {
         return ResponseEntity.ok(clienteService.obtenerPorNumeroCuenta(numeroCuenta));
     }
 
