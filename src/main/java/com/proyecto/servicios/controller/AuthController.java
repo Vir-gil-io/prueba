@@ -1,5 +1,6 @@
 package com.proyecto.servicios.controller;
 
+import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
 import com.proyecto.servicios.service.AuthService;
@@ -25,10 +26,10 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "Iniciar sesión", description = "Devuelve un JWT para el header Authorization: Bearer <token>. Público.")
+    @Operation(operationId = "iniciarSesion", summary = "Iniciar sesión", description = "Devuelve en datos.token un JWT para el header Authorization: Bearer <token>. Público.")
     @SecurityRequirements
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
+    public ResponseEntity<RespuestaApi<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(RespuestaApi.exito("Inicio de sesión exitoso", authService.login(request)));
     }
 }

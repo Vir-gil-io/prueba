@@ -5,6 +5,7 @@ import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.mapper.UsuarioMapper;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.AgregarUsuarioRequest;
+import com.proyecto.servicios.model.onboarding.ConsultaUsuariosRequest;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
@@ -20,7 +21,6 @@ import com.proyecto.servicios.service.exception.UsuarioYaRegistradoException;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -97,12 +97,13 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional(readOnly = true)
-    public PaginaResponse<UsuarioResponse> filtrar(String correo, Boolean activo, Integer clienteId, int pagina, int tamanio) {
-        Specification<Usuario> filtro = Specification.<Usuario>where(igual("correo", NormalizadorTexto.correo(correo)))
-                .and(igual("activo", activo))
-                .and(usuarioDeCliente(clienteId));
+    public PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta) {
+        Specification<Usuario> criterios = Specification
+                .<Usuario>where(igual("correo", NormalizadorTexto.correo(consulta.correo())))
+                .and(igual("activo", consulta.activo()))
+                .and(usuarioDeCliente(consulta.clienteId()));
         return PaginaResponse.de(
-                usuarioRepository.findAll(filtro, PageRequest.of(pagina, tamanio, Sort.by("id"))),
+                usuarioRepository.findAll(criterios, consulta.paginacion(Sort.by("id"))),
                 usuarioMapper::toResponse);
     }
 

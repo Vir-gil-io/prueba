@@ -3,6 +3,7 @@ package com.proyecto.servicios.service;
 import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.AgregarUsuarioRequest;
+import com.proyecto.servicios.model.onboarding.ConsultaUsuariosRequest;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 
@@ -14,11 +15,11 @@ public interface UsuarioService {
     /** Crea el usuario de acceso de un cliente recién registrado (correo = nombre de usuario). */
     UsuarioResponse crearParaCliente(Cliente cliente, String password);
 
-    /** PUT /usuarios/agregar: crea el usuario de un cliente que todavía no tiene uno. */
+    /** Crea el usuario de un cliente que todavía no tiene uno. */
     UsuarioResponse agregar(AgregarUsuarioRequest request);
 
-    /** GET /usuarios/filtro: filtros opcionales combinables. */
-    PaginaResponse<UsuarioResponse> filtrar(String correo, Boolean activo, Integer clienteId, int pagina, int tamanio);
+    /** Consulta única de usuarios: correo, estado y cliente, combinables. */
+    PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta);
 
     /** Replica en el usuario el correo y el estado del cliente (baja lógica = usuario inactivo). */
     void sincronizarConCliente(Cliente cliente);

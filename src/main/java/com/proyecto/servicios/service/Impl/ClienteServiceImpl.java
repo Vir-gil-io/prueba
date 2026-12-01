@@ -6,8 +6,8 @@ import com.proyecto.servicios.mapper.ClienteMapper;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.ActualizacionClienteRequest;
 import com.proyecto.servicios.model.onboarding.ClienteResponse;
+import com.proyecto.servicios.model.onboarding.ConsultaClientesRequest;
 import com.proyecto.servicios.model.onboarding.CuentaResponse;
-import com.proyecto.servicios.model.onboarding.FiltroClientes;
 import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
@@ -24,7 +24,6 @@ import com.proyecto.servicios.service.exception.RfcDuplicadoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -36,6 +35,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 
+import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.clienteConCuenta;
 import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.clienteConEstado;
 import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.igual;
 import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.registradoAntesDe;
@@ -85,53 +85,16 @@ public class ClienteServiceImpl implements ClienteService {
         return new RegistroClienteResponse(clienteMapper.toResponse(cliente), cuenta, usuario);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public ClienteResponse obtenerPorId(Integer id) {
-        return clienteMapper.toResponse(buscarCliente(id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ClienteResponse obtenerPorCurp(String curp) {
-        return clienteRepository.findByCurp(NormalizadorTexto.clave(curp))
-                .map(clienteMapper::toResponse)
-                .orElseThrow(() -> new ClienteNoEncontradoException("la CURP indicada"));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ClienteResponse obtenerPorRfc(String rfc) {
-        return clienteRepository.findByRfc(NormalizadorTexto.clave(rfc))
-                .map(clienteMapper::toResponse)
-                .orElseThrow(() -> new ClienteNoEncontradoException("el RFC indicado"));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ClienteResponse obtenerPorCorreo(String correo) {
-        return clienteRepository.findByCorreo(NormalizadorTexto.correo(correo))
-                .map(clienteMapper::toResponse)
-                .orElseThrow(() -> new ClienteNoEncontradoException("el correo indicado"));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ClienteResponse obtenerPorNumeroCuenta(String numeroCuenta) {
-        return clienteRepository.buscarPorNumeroCuenta(numeroCuenta)
-                .map(clienteMapper::toResponse)
-                .orElseThrow(() -> new ClienteNoEncontradoException("la cuenta " + numeroCuenta));
-    }
-
     /**
-     * Filtros combinables. Nombre y apellidos se comparan normalizados (sin acentos ni diferencias de
-     * mayúsculas), y el rango de fechas es inclusivo en días completos de la zona configurada.
+     * Consulta única con criterios combinables. Las claves (CURP, RFC, correo) y los nombres se
+     * normalizan igual que al guardar, así que no importan acentos ni mayúsculas; el rango de fechas es
+     * inclusivo en días completos de la zona configurada.
      */
     @Override
     @Transactional(readOnly = true)
-    public PaginaResponse<ClienteResponse> buscar(FiltroClientes filtro, int pagina, int tamanio) {
-        LocalDate fechaDesde = filtro.fechaDesde();
-        LocalDate fechaHasta = filtro.fechaHasta();
+    public PaginaResponse<ClienteResponse> consultar(ConsultaClientesRequest consulta) {
+        LocalDate fechaDesde = consulta.fechaDesde();
+        LocalDate fechaHasta = consulta.fechaHasta();
         if (fechaDesde != null && fechaHasta != null && fechaDesde.isAfter(fechaHasta)) {
             throw new ValidacionException("La fecha inicial no puede ser posterior a la fecha final");
         }
@@ -139,26 +102,32 @@ public class ClienteServiceImpl implements ClienteService {
         OffsetDateTime desde = fechaDesde == null ? null : fechaDesde.atStartOfDay(zona).toOffsetDateTime();
         OffsetDateTime hasta = fechaHasta == null ? null : fechaHasta.plusDays(1).atStartOfDay(zona).toOffsetDateTime();
 
-        Specification<Cliente> especificacion = Specification
-                .<Cliente>where(igual("nombre", NormalizadorTexto.nombre(filtro.nombre())))
-                .and(igual("apellidoPaterno", NormalizadorTexto.nombre(filtro.apellidoPaterno())))
-                .and(igual("apellidoMaterno", NormalizadorTexto.nombre(filtro.apellidoMaterno())))
-                .and(clienteConEstado(filtro.activo()))
+        Specification<Cliente> criterios = Specification
+                .<Cliente>where(igual("id", consulta.id()))
+                .and(igual("curp", NormalizadorTexto.clave(consulta.curp())))
+                .and(igual("rfc", NormalizadorTexto.clave(consulta.rfc())))
+                .and(igual("correo", NormalizadorTexto.correo(consulta.correo())))
+                .and(clienteConCuenta(consulta.numeroCuenta()))
+                .and(igual("nombre", NormalizadorTexto.nombre(consulta.nombre())))
+                .and(igual("apellidoPaterno", NormalizadorTexto.nombre(consulta.apellidoPaterno())))
+                .and(igual("apellidoMaterno", NormalizadorTexto.nombre(consulta.apellidoMaterno())))
+                .and(clienteConEstado(consulta.activo()))
                 .and(registradoDesde(desde))
                 .and(registradoAntesDe(hasta));
 
         return PaginaResponse.de(
-                clienteRepository.findAll(especificacion, PageRequest.of(pagina, tamanio, Sort.by("id"))),
+                clienteRepository.findAll(criterios, consulta.paginacion(Sort.by("id"))),
                 clienteMapper::toResponse);
     }
 
     @Override
     @Transactional
-    public ClienteResponse actualizar(Integer id, ActualizacionClienteRequest request) {
+    public ClienteResponse actualizar(ActualizacionClienteRequest request) {
         if (request.estaVacia()) {
-            throw new ValidacionException("Debe enviar al menos un campo a modificar");
+            throw new ValidacionException("Debe enviar al menos un campo a modificar además del id");
         }
-        Cliente cliente = buscarCliente(id);
+        Cliente cliente = clienteRepository.findById(request.id())
+                .orElseThrow(() -> new ClienteNoEncontradoException("id " + request.id()));
         boolean darDeBaja = Boolean.FALSE.equals(request.activo()) && cliente.isActivo();
         boolean reactivar = Boolean.TRUE.equals(request.activo()) && !cliente.isActivo();
         boolean modificaDatos = request.datosPersonales() != null || request.contacto() != null
@@ -215,9 +184,5 @@ public class ClienteServiceImpl implements ClienteService {
                 || usuarioService.correoEnUso(nuevoCorreo, cliente.getId())) {
             throw new CorreoDuplicadoException();
         }
-    }
-
-    private Cliente buscarCliente(Integer id) {
-        return clienteRepository.findById(id).orElseThrow(() -> new ClienteNoEncontradoException("id " + id));
     }
 }

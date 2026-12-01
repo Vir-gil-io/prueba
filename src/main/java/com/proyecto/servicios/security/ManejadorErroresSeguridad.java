@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /** Responde 401/403 con el mismo formato JSON que el resto de errores de la API. */
 @Component
@@ -60,12 +61,7 @@ public class ManejadorErroresSeguridad implements AuthenticationEntryPoint, Acce
 
     private void escribir(HttpServletRequest request, HttpServletResponse response, HttpStatus status,
                           String tipo, String mensaje) throws IOException {
-        ErrorResponse error = new ErrorResponse();
-        error.setCodigo(1);
-        error.setMensaje(mensaje);
-        error.setTipo(tipo);
-        error.setRuta(request.getRequestURI());
-        error.setFecha(OffsetDateTime.now(clock));
+        ErrorResponse error = ErrorResponse.de(tipo, mensaje, List.of(), request.getRequestURI(), OffsetDateTime.now(clock));
 
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

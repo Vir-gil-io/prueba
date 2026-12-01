@@ -3,29 +3,41 @@ package com.proyecto.servicios.onboarding;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.client.GestoPagoAuthClient;
+import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Prueba de punta a punta sobre la aplicación completa: H2 con las migraciones Flyway reales,
- * Spring Security con JWT, validaciones y manejo de errores. GestoPago se simula para no hacer
+ * Spring Security con JWT, validaciones y manejo global de errores. GestoPago se simula para no hacer
  * llamadas externas al arrancar.
  */
 @SpringBootTest
@@ -61,6 +73,9 @@ class OnboardingApiIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping handlerMapping;
 
     @MockBean
     private GestoPagoAuthClient gestoPagoAuthClient;
@@ -71,21 +86,23 @@ class OnboardingApiIntegrationTest {
         jdbcTemplate.update("DELETE FROM cuentas");
         jdbcTemplate.update("DELETE FROM domicilios");
         jdbcTemplate.update("DELETE FROM clientes");
+        jdbcTemplate.update("DELETE FROM personas");
     }
 
     @Test
     void registroCreaClienteCuentaActivaYUsuarioSinExponerLaContrasena() throws Exception {
         MvcResult resultado = mvc.perform(json(post("/clientes"), DatosPrueba.registro()))
                 .andExpect(status().isCreated())
-                .andExpect(header().string(HttpHeaders.LOCATION, matchesPattern(".*/clientes/\\d+")))
-                .andExpect(jsonPath("$.cliente.datosPersonales.nombre").value("JOSE"))
-                .andExpect(jsonPath("$.cliente.datosPersonales.apellidoPaterno").value("PEREZ"))
-                .andExpect(jsonPath("$.cliente.activo").value(true))
-                .andExpect(jsonPath("$.cuenta.estatus").value("ACTIVA"))
-                .andExpect(jsonPath("$.cuenta.saldo").value(0.0))
-                .andExpect(jsonPath("$.cuenta.numeroCuenta").value(matchesPattern("\\d{10}")))
-                .andExpect(jsonPath("$.usuario.correo").value(CORREO_A))
-                .andExpect(jsonPath("$.usuario.activo").value(true))
+                .andExpect(jsonPath("$.codigo").value(0))
+                .andExpect(jsonPath("$.mensaje").value("Cliente registrado con su cuenta bancaria y su usuario de acceso"))
+                .andExpect(jsonPath("$.datos.cliente.datosPersonales.nombre").value("JOSE"))
+                .andExpect(jsonPath("$.datos.cliente.datosPersonales.apellidoPaterno").value("PEREZ"))
+                .andExpect(jsonPath("$.datos.cliente.activo").value(true))
+                .andExpect(jsonPath("$.datos.cuenta.estatus").value("ACTIVA"))
+                .andExpect(jsonPath("$.datos.cuenta.saldo").value(0.0))
+                .andExpect(jsonPath("$.datos.cuenta.numeroCuenta").value(matchesPattern("\\d{10}")))
+                .andExpect(jsonPath("$.datos.usuario.correo").value(CORREO_A))
+                .andExpect(jsonPath("$.datos.usuario.activo").value(true))
                 .andReturn();
 
         String cuerpo = resultado.getResponse().getContentAsString();
@@ -95,46 +112,94 @@ class OnboardingApiIntegrationTest {
     }
 
     @Test
-    void consultasProtegidasConTokenJwt() throws Exception {
+    void consultaUnicaDeClientesConCriteriosCombinables() throws Exception {
         String registro = registrar(DatosPrueba.registro());
-        Integer clienteId = JsonPath.read(registro, "$.cliente.id");
-        String numeroCuenta = JsonPath.read(registro, "$.cuenta.numeroCuenta");
+        Integer clienteId = JsonPath.read(registro, "$.datos.cliente.id");
+        String numeroCuenta = JsonPath.read(registro, "$.datos.cuenta.numeroCuenta");
         String token = login(CORREO_A, DatosPrueba.PASSWORD);
 
-        mvc.perform(get("/clientes/" + clienteId)).andExpect(status().isUnauthorized())
+        mvc.perform(cuerpo(post("/clientes/consulta"), "{}")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value(1))
                 .andExpect(jsonPath("$.tipo").value("NO_AUTENTICADO"))
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
-        mvc.perform(get("/clientes/" + clienteId).header(HttpHeaders.AUTHORIZATION, "Bearer token.invalido.x"))
+        mvc.perform(cuerpo(post("/clientes/consulta"), "{}").header(HttpHeaders.AUTHORIZATION, "Bearer token.invalido.x"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.tipo").value("TOKEN_INVALIDO"));
 
-        mvc.perform(conToken(get("/clientes/" + clienteId), token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.datosPersonales.curp").value(CURP_A));
-        mvc.perform(conToken(get("/clientes").param("curp", CURP_A.toLowerCase()), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(clienteId));
-        mvc.perform(conToken(get("/clientes").param("rfc", RFC_A), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(clienteId));
-        mvc.perform(conToken(get("/clientes").param("correo", "Juan.Perez@Correo.com"), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(clienteId));
-        mvc.perform(conToken(get("/clientes").param("numeroCuenta", numeroCuenta), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(clienteId));
-        mvc.perform(conToken(get("/clientes").param("nombre", "josé").param("apellidoPaterno", "perez"), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElementos").value(1));
-        mvc.perform(conToken(get("/clientes").param("activo", "true")
-                        .param("fechaDesde", LocalDate.now().minusDays(1).toString())
-                        .param("fechaHasta", LocalDate.now().plusDays(1).toString()), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.contenido[0].id").value(clienteId));
-        mvc.perform(conToken(get("/clientes").param("curp", CURP_B), token))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("CLIENTE_NO_ENCONTRADO"));
+        consultaConUnResultado("/clientes/consulta", "{}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"id\":" + clienteId + "}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"curp\":\"" + CURP_A.toLowerCase() + "\"}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"rfc\":\"" + RFC_A + "\"}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"correo\":\"Juan.Perez@Correo.com\"}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"numeroCuenta\":\"" + numeroCuenta + "\"}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"nombre\":\"josé\",\"apellidoPaterno\":\"perez\"}", token, clienteId);
+        consultaConUnResultado("/clientes/consulta", "{\"activo\":true,\"fechaDesde\":\"" + LocalDate.now().minusDays(1)
+                + "\",\"fechaHasta\":\"" + LocalDate.now().plusDays(1) + "\"}", token, clienteId);
 
-        mvc.perform(conToken(get("/cuentas/" + numeroCuenta), token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.clienteId").value(clienteId));
-        mvc.perform(conToken(get("/cuentas/" + numeroCuenta + "/saldo"), token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.saldo").value(0.0)).andExpect(jsonPath("$.estatus").value("ACTIVA"));
-        mvc.perform(conToken(get("/cuentas").param("clienteId", clienteId.toString()).param("estatus", "ACTIVA"), token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElementos").value(1));
-        mvc.perform(conToken(get("/usuarios/filtro").param("correo", CORREO_A), token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.contenido[0].clienteId").value(clienteId))
-                .andExpect(jsonPath("$.contenido[0].password").doesNotExist());
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{\"curp\":\"" + CURP_A + "\",\"activo\":false}"), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("No se encontraron registros con los criterios indicados"))
+                .andExpect(jsonPath("$.datos.totalElementos").value(0));
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{\"curp\":\"ABC\",\"tamanio\":500}"), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("ERROR_VALIDACION"))
+                .andExpect(jsonPath("$.errores[*].campo").value(hasItem("curp")))
+                .andExpect(jsonPath("$.errores[*].campo").value(hasItem("tamanio")));
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"),
+                        "{\"fechaDesde\":\"2026-12-31\",\"fechaHasta\":\"2026-01-01\"}"), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("La fecha inicial no puede ser posterior a la fecha final"));
+    }
+
+    @Test
+    void consultasDeCuentasYUsuariosConCriteriosCombinables() throws Exception {
+        String registro = registrar(DatosPrueba.registro());
+        Integer clienteId = JsonPath.read(registro, "$.datos.cliente.id");
+        String numeroCuenta = JsonPath.read(registro, "$.datos.cuenta.numeroCuenta");
+        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+
+        mvc.perform(conToken(cuerpo(post("/cuentas/consulta"), "{\"numeroCuenta\":\"" + numeroCuenta + "\"}"), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Se encontró 1 registro"))
+                .andExpect(jsonPath("$.datos.contenido[0].clienteId").value(clienteId))
+                .andExpect(jsonPath("$.datos.contenido[0].saldo").value(0.0));
+        mvc.perform(conToken(cuerpo(post("/cuentas/consulta"), "{\"clienteId\":" + clienteId + ",\"estatus\":\"ACTIVA\"}"), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.datos.totalElementos").value(1));
+        mvc.perform(conToken(cuerpo(post("/cuentas/consulta"), "{\"estatus\":\"OTRO\"}"), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores[0].campo").value("estatus"))
+                .andExpect(jsonPath("$.errores[0].mensaje").value(containsString("ACTIVA")));
+        mvc.perform(conToken(cuerpo(post("/cuentas/consulta"), "{\"numeroCuenta\":\"123\"}"), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("numeroCuenta"));
+
+        mvc.perform(conToken(cuerpo(post("/usuarios/consulta"), "{\"correo\":\"" + CORREO_A + "\",\"activo\":true}"), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.contenido[0].clienteId").value(clienteId))
+                .andExpect(jsonPath("$.datos.contenido[0].password").doesNotExist());
+    }
+
+    @Test
+    void peticionesMalFormadasYCamposQueControlaElServidor() throws Exception {
+        Integer clienteId = JsonPath.read(registrar(DatosPrueba.registro()), "$.datos.cliente.id");
+        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+
+        mvc.perform(conToken(post("/clientes/consulta").contentType(MediaType.APPLICATION_JSON), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.tipo").value("CUERPO_REQUERIDO"));
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{\"curp\":"), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.tipo").value("CUERPO_INVALIDO"));
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{\"apellido\":\"perez\"}"), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("CAMPO_NO_PERMITIDO"))
+                .andExpect(jsonPath("$.errores[0].campo").value("apellido"));
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteId + ",\"fechaRegistro\":\"2020-01-01T00:00:00Z\"}"), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.tipo").value("CAMPO_NO_PERMITIDO"))
+                .andExpect(jsonPath("$.errores[0].campo").value("fechaRegistro"));
+        mvc.perform(conToken(post("/clientes/consulta").contentType(MediaType.TEXT_PLAIN).content("curp"), token))
+                .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.tipo").value("FORMATO_NO_SOPORTADO"));
+        mvc.perform(conToken(get("/clientes"), token))
+                .andExpect(status().isMethodNotAllowed()).andExpect(jsonPath("$.tipo").value("METODO_NO_PERMITIDO"));
+        mvc.perform(conToken(get("/clientes/" + clienteId), token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("RUTA_NO_ENCONTRADA"));
     }
 
     @Test
@@ -158,20 +223,21 @@ class OnboardingApiIntegrationTest {
 
         mvc.perform(json(post("/clientes"), menor))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value(1))
                 .andExpect(jsonPath("$.tipo").value("ERROR_VALIDACION"))
                 .andExpect(jsonPath("$.errores[*].campo").value(hasItem("datosPersonales.fechaNacimiento")));
 
         String sinFormato = objectMapper.writeValueAsString(DatosPrueba.registro())
                 .replace("\"5512345678\"", "\"55-1234\"").replace("\"03100\"", "\"031\"");
-        mvc.perform(post("/clientes").contentType(MediaType.APPLICATION_JSON).content(sinFormato))
+        mvc.perform(cuerpo(post("/clientes"), sinFormato))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores[*].campo").value(hasItem("contacto.telefonoMovil")))
                 .andExpect(jsonPath("$.errores[*].campo").value(hasItem("domicilio.codigoPostal")));
 
         String sexoInvalido = objectMapper.writeValueAsString(DatosPrueba.registro()).replace("\"sexo\":\"H\"", "\"sexo\":\"Z\"");
-        mvc.perform(post("/clientes").contentType(MediaType.APPLICATION_JSON).content(sexoInvalido))
+        mvc.perform(cuerpo(post("/clientes"), sexoInvalido))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.tipo").value("CUERPO_INVALIDO"))
+                .andExpect(jsonPath("$.tipo").value("ERROR_VALIDACION"))
                 .andExpect(jsonPath("$.errores[0].campo").value("datosPersonales.sexo"));
 
         RegistroClienteRequest contrasenaDebil = new RegistroClienteRequest(DatosPrueba.registro().datosPersonales(),
@@ -184,37 +250,41 @@ class OnboardingApiIntegrationTest {
     }
 
     @Test
-    void curpRfcYNumeroDeCuentaNoSeModifican() throws Exception {
-        Integer clienteId = JsonPath.read(registrar(DatosPrueba.registro()), "$.cliente.id");
+    void actualizacionParcialConElIdEnElCuerpoYCamposInmutables() throws Exception {
+        Integer clienteId = JsonPath.read(registrar(DatosPrueba.registro()), "$.datos.cliente.id");
         String token = login(CORREO_A, DatosPrueba.PASSWORD);
 
-        mvc.perform(conToken(patch("/clientes/" + clienteId), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"datosPersonales\":{\"curp\":\"" + CURP_B + "\"},\"numeroCuenta\":\"1234567897\"}"))
+        mvc.perform(conToken(cuerpo(patch("/clientes"),
+                        "{\"id\":" + clienteId + ",\"datosPersonales\":{\"curp\":\"" + CURP_B + "\"},\"numeroCuenta\":\"1234567897\"}"), token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores[*].campo").value(hasItem("datosPersonales.curp")))
                 .andExpect(jsonPath("$.errores[*].campo").value(hasItem("numeroCuenta")));
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"activo\":false}"), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("id"));
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":999999,\"activo\":false}"), token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("CLIENTE_NO_ENCONTRADO"));
 
-        mvc.perform(conToken(patch("/clientes/" + clienteId), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"domicilio\":{\"codigoPostal\":\"06600\"},\"informacionLaboral\":{\"ingresoMensual\":42000.50}}"))
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteId
+                        + ",\"domicilio\":{\"codigoPostal\":\"06600\"},\"informacionLaboral\":{\"ingresoMensual\":42000.50}}"), token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.domicilio.codigoPostal").value("06600"))
-                .andExpect(jsonPath("$.domicilio.calle").value("Av. Insurgentes Sur"))
-                .andExpect(jsonPath("$.informacionLaboral.ingresoMensual").value(42000.50))
-                .andExpect(jsonPath("$.datosPersonales.curp").value(CURP_A));
+                .andExpect(jsonPath("$.mensaje").value("Cliente actualizado"))
+                .andExpect(jsonPath("$.datos.domicilio.codigoPostal").value("06600"))
+                .andExpect(jsonPath("$.datos.domicilio.calle").value("Av. Insurgentes Sur"))
+                .andExpect(jsonPath("$.datos.informacionLaboral.ingresoMensual").value(42000.50))
+                .andExpect(jsonPath("$.datos.datosPersonales.curp").value(CURP_A));
     }
 
     @Test
     void bajaLogicaInactivaUsuarioYCuentasYBloqueaElAcceso() throws Exception {
         String registro = registrar(DatosPrueba.registro());
-        Integer clienteId = JsonPath.read(registro, "$.cliente.id");
-        String numeroCuenta = JsonPath.read(registro, "$.cuenta.numeroCuenta");
+        Integer clienteId = JsonPath.read(registro, "$.datos.cliente.id");
+        String numeroCuenta = JsonPath.read(registro, "$.datos.cuenta.numeroCuenta");
         String token = login(CORREO_A, DatosPrueba.PASSWORD);
 
-        mvc.perform(conToken(patch("/clientes/" + clienteId), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"activo\":false}"))
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteId + ",\"activo\":false}"), token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.activo").value(false))
-                .andExpect(jsonPath("$.fechaBaja").isNotEmpty());
+                .andExpect(jsonPath("$.datos.activo").value(false))
+                .andExpect(jsonPath("$.datos.fechaBaja").isNotEmpty());
 
         assertThat(jdbcTemplate.queryForObject("SELECT estatus FROM cuentas WHERE numero_cuenta = ?", String.class, numeroCuenta))
                 .isEqualTo("INACTIVA");
@@ -222,7 +292,7 @@ class OnboardingApiIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM clientes", Integer.class))
                 .as("la baja es lógica: el registro sigue en la base").isEqualTo(1);
 
-        mvc.perform(conToken(get("/clientes/" + clienteId), token))
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{}"), token))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("USUARIO_INACTIVO"));
         mvc.perform(json(post("/auth/login"), new LoginRequest(CORREO_A, DatosPrueba.PASSWORD)))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("USUARIO_INACTIVO"));
@@ -230,36 +300,57 @@ class OnboardingApiIntegrationTest {
 
     @Test
     void reglasDeCuentas() throws Exception {
-        String registro = registrar(DatosPrueba.registro());
-        Integer clienteId = JsonPath.read(registro, "$.cliente.id");
+        Integer clienteId = JsonPath.read(registrar(DatosPrueba.registro()), "$.datos.cliente.id");
         String token = login(CORREO_A, DatosPrueba.PASSWORD);
 
-        String nueva = mvc.perform(conToken(post("/cuentas"), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"clienteId\":" + clienteId + "}"))
+        String nueva = mvc.perform(conToken(cuerpo(post("/cuentas"), "{\"clienteId\":" + clienteId + "}"), token))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.estatus").value("ACTIVA"))
+                .andExpect(jsonPath("$.mensaje").value("Cuenta creada"))
+                .andExpect(jsonPath("$.datos.estatus").value("ACTIVA"))
                 .andReturn().getResponse().getContentAsString();
-        String numero = JsonPath.read(nueva, "$.numeroCuenta");
+        String numero = JsonPath.read(nueva, "$.datos.numeroCuenta");
 
-        mvc.perform(conToken(post("/cuentas"), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"clienteId\":" + clienteId + ",\"saldoInicial\":-5}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errores[0].campo").value("saldoInicial"));
-        mvc.perform(conToken(patch("/cuentas/" + numero), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"estatus\":\"CANCELADA\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.estatus").value("CANCELADA"));
-        mvc.perform(conToken(patch("/cuentas/" + numero), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"estatus\":\"ACTIVA\"}"))
+        mvc.perform(conToken(cuerpo(post("/cuentas"), "{\"clienteId\":" + clienteId + ",\"saldoInicial\":-5}"), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("saldoInicial"));
+        mvc.perform(conToken(cuerpo(patch("/cuentas"), "{\"numeroCuenta\":\"" + numero + "\",\"estatus\":\"ACTIVA\",\"saldo\":1000}"), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("saldo"));
+        mvc.perform(conToken(cuerpo(patch("/cuentas"), "{\"numeroCuenta\":\"" + numero + "\",\"estatus\":\"CANCELADA\"}"), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.datos.estatus").value("CANCELADA"));
+        mvc.perform(conToken(cuerpo(patch("/cuentas"), "{\"numeroCuenta\":\"" + numero + "\",\"estatus\":\"ACTIVA\"}"), token))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.tipo").value("OPERACION_NO_PERMITIDA"));
-        mvc.perform(conToken(get("/cuentas").param("estatus", "OTRO"), token))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("estatus"));
-        mvc.perform(conToken(get("/cuentas/123"), token))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("numeroCuenta"));
-        mvc.perform(conToken(get("/cuentas/0000000000"), token))
+        mvc.perform(conToken(cuerpo(patch("/cuentas"), "{\"numeroCuenta\":\"0000000000\",\"estatus\":\"BLOQUEADA\"}"), token))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("CUENTA_NO_ENCONTRADA"));
-        mvc.perform(conToken(put("/usuarios/agregar"), token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"clienteId\":" + clienteId + ",\"password\":\"Segura#2024\"}"))
+        mvc.perform(conToken(cuerpo(put("/usuarios/agregar"), "{\"clienteId\":" + clienteId + ",\"password\":\"Segura#2024\"}"), token))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("USUARIO_YA_REGISTRADO"));
+    }
+
+    @Test
+    void personasAltaConsultaActualizacionYEliminacion() throws Exception {
+        registrar(DatosPrueba.registro());
+        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+
+        String alta = mvc.perform(conToken(cuerpo(post("/personas"),
+                        "{\"nombre\":\"María\",\"apellidoPaterno\":\"Hernández\",\"apellidoMaterno\":\"Ruiz\"}"), token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mensaje").value("Persona registrada"))
+                .andExpect(jsonPath("$.datos.nombre").value("MARIA"))
+                .andExpect(jsonPath("$.datos.fechaRegistro").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        Integer personaId = JsonPath.read(alta, "$.datos.id");
+
+        mvc.perform(conToken(cuerpo(post("/personas"), "{\"nombre\":\"M4ria\"}"), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores[*].campo").value(hasItem("nombre")))
+                .andExpect(jsonPath("$.errores[*].campo").value(hasItem("apellidoPaterno")));
+        consultaConUnResultado("/personas/consulta", "{\"nombre\":\"maria\",\"apellidoPaterno\":\"hernandez\"}", token, personaId);
+        mvc.perform(conToken(cuerpo(patch("/personas"), "{\"id\":" + personaId + ",\"apellidoMaterno\":\"\"}"), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.datos.apellidoMaterno").doesNotExist());
+        mvc.perform(conToken(cuerpo(delete("/personas"), "{\"id\":" + personaId + "}"), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Persona eliminada"))
+                .andExpect(jsonPath("$.datos.id").value(personaId));
+        mvc.perform(conToken(cuerpo(delete("/personas"), "{\"id\":" + personaId + "}"), token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("PERSONA_NO_ENCONTRADA"));
     }
 
     @Test
@@ -285,14 +376,49 @@ class OnboardingApiIntegrationTest {
         mvc.perform(get("/ruta/que/no/existe")).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Reglas del proyecto verificadas sobre todos los endpoints propios: no reciben datos con
+     * {@code @PathVariable} ni {@code @RequestParam}, todo DTO llega con {@code @Valid @RequestBody} y
+     * toda respuesta usa la estructura uniforme {@link RespuestaApi}.
+     */
     @Test
-    void swaggerMuestraOpcionalesTodosLosFiltrosDeGetClientes() throws Exception {
-        // Springdoc junta en una sola operación los cinco GET /clientes (lista y búsquedas por clave única).
-        // Si alguno de sus parámetros queda obligatorio, Swagger UI no deja ejecutar la consulta de la lista.
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/clientes'].get.parameters[?(@.required == true)]").isEmpty())
-                .andExpect(jsonPath("$.paths['/clientes'].get.parameters[*].name",
-                        hasItems("curp", "rfc", "correo", "numeroCuenta", "nombre", "activo", "fechaDesde")));
+    void ningunEndpointUsaPathVariableNiRequestParamYTodosRespondenConLaEstructuraUniforme() {
+        List<String> incumplimientos = new ArrayList<>();
+        List<String> revisados = new ArrayList<>();
+        for (Map.Entry<?, HandlerMethod> entrada : handlerMapping.getHandlerMethods().entrySet()) {
+            HandlerMethod metodo = entrada.getValue();
+            if (!metodo.getBeanType().getPackageName().startsWith("com.proyecto.servicios")) {
+                continue;
+            }
+            String nombre = metodo.getBeanType().getSimpleName() + "." + metodo.getMethod().getName();
+            revisados.add(nombre);
+            for (var parametro : metodo.getMethodParameters()) {
+                if (parametro.hasParameterAnnotation(PathVariable.class) || parametro.hasParameterAnnotation(RequestParam.class)) {
+                    incumplimientos.add(nombre + " recibe datos por la ruta o la URL");
+                }
+                if (parametro.hasParameterAnnotation(RequestBody.class)
+                        && !parametro.hasParameterAnnotation(jakarta.validation.Valid.class)) {
+                    incumplimientos.add(nombre + " recibe un DTO sin @Valid");
+                }
+            }
+            ResolvableType respuesta = ResolvableType.forMethodReturnType(metodo.getMethod());
+            if (respuesta.toClass() != ResponseEntity.class
+                    || respuesta.getGeneric(0).toClass() != RespuestaApi.class) {
+                incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
+            }
+        }
+        assertThat(revisados).as("endpoints propios revisados").hasSize(15)
+                .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos");
+        assertThat(incumplimientos).isEmpty();
+    }
+
+    private void consultaConUnResultado(String ruta, String criterios, String token, Integer idEsperado) throws Exception {
+        mvc.perform(conToken(cuerpo(post(ruta), criterios), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(0))
+                .andExpect(jsonPath("$.mensaje").value("Se encontró 1 registro"))
+                .andExpect(jsonPath("$.datos.totalElementos").value(1))
+                .andExpect(jsonPath("$.datos.contenido[0].id").value(idEsperado));
     }
 
     private String registrar(RegistroClienteRequest request) throws Exception {
@@ -304,13 +430,18 @@ class OnboardingApiIntegrationTest {
     private String login(String correo, String password) throws Exception {
         String respuesta = mvc.perform(json(post("/auth/login"), new LoginRequest(correo, password)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tipo").value("Bearer"))
+                .andExpect(jsonPath("$.codigo").value(0))
+                .andExpect(jsonPath("$.datos.tipo").value("Bearer"))
                 .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return JsonPath.read(respuesta, "$.datos.token");
     }
 
-    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder peticion, Object cuerpo) throws Exception {
-        return peticion.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(cuerpo));
+    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder peticion, Object contenido) throws Exception {
+        return cuerpo(peticion, objectMapper.writeValueAsString(contenido));
+    }
+
+    private static MockHttpServletRequestBuilder cuerpo(MockHttpServletRequestBuilder peticion, String json) {
+        return peticion.contentType(MediaType.APPLICATION_JSON).content(json);
     }
 
     private static MockHttpServletRequestBuilder conToken(MockHttpServletRequestBuilder peticion, String token) {

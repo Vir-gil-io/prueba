@@ -5,8 +5,21 @@
 | Onboarding de clientes personas físicas (clientes, cuentas, usuarios, login JWT) | Documento técnico entregado por separado: diagrama entidad-relación, script de base de datos, despliegue en Render y evidencias de pruebas |
 | Integración con GestoPago / PuntoRed (catálogo de productos) | Este archivo, a continuación |
 
-Swagger UI: `http://localhost:8081/swagger-ui.html`. Los endpoints de clientes, cuentas y usuarios requieren el JWT
-de `POST /auth/login` (botón **Authorize**).
+Swagger UI: `http://localhost:8081/swagger-ui.html`. Los endpoints de clientes, cuentas, usuarios y personas requieren
+el JWT de `POST /auth/login` (botón **Authorize**).
+
+## Convenciones de la API
+
+- **Sin datos en la URL:** ningún endpoint usa `@PathVariable` ni `@RequestParam`. Todo llega en el cuerpo como DTO
+  validado con `@Valid`; el identificador del recurso (`id`, `numeroCuenta`) también va en el cuerpo.
+- **Una consulta por recurso:** `POST /clientes/consulta`, `/cuentas/consulta`, `/usuarios/consulta` y
+  `/personas/consulta` reciben criterios opcionales y combinables (`{}` = todos) con paginación (`pagina`, `tamanio`).
+- **Respuesta uniforme:** éxito `{"codigo": 0, "mensaje": "...", "datos": ...}`; error `{"codigo": 1, "mensaje": "...",
+  "tipo": "...", "errores": [{"campo", "mensaje"}], "ruta", "fecha"}`.
+- **Errores centralizados:** `controller/ManejadorGlobalExcepciones` (`@RestControllerAdvice`) tiene un
+  `@ExceptionHandler` por tipo de error; los controladores no validan ni usan `try-catch`.
+- **Campos del servidor protegidos:** un campo que el DTO no declara (id, fechas, saldo...) se rechaza con
+  400 `CAMPO_NO_PERMITIDO` (`spring.jackson.deserialization.fail-on-unknown-properties=true`).
 
 ---
 
@@ -40,8 +53,8 @@ Se respetó la estructura existente del proyecto (paquete `com.proyecto.servicio
 | Importación | `tools/CatalogoCsvImporter.java`, tarea `importCatalogo` | Importa el CSV del proveedor en MongoDB de forma idempotente (`upsert` por `_id`). |
 | DTOs | `model/gestopago/ProductListResponse.java`, `MensajeResponse.java`, `ProductoResponse.java` | Modelos JAXB de la respuesta XML y contrato JSON del endpoint. |
 | Mapper | `mapper/ProductListXmlMapper.java`, `mapper/CatalogoProductoMapper.java` | Convierten XML → DTO y documento Mongo ↔ DTO. |
-| Controller | `controller/ProductoController.java` | `GET /productos/gestopago` devuelve el catálogo desde Mongo; `POST /productos/gestopago/sincronizar` fuerza la sincronización. |
-| Errores | `controller/GestoPagoExceptionHandler.java` | Convierte cada tipo de fallo en un HTTP status y un `GenericResponse` sin datos sensibles. |
+| Controller | `controller/ProductoController.java` | `GET /productos/gestopago` devuelve el catálogo desde Mongo; `POST /productos/gestopago/sincronizar` fuerza la sincronización. Ambos responden con la estructura uniforme (`datos` = lista de productos). |
+| Errores | `controller/ManejadorGlobalExcepciones.java` | Manejador global de toda la API: convierte cada tipo de fallo en un HTTP status y un `ErrorResponse` sin datos sensibles. |
 
 ## Configuración
 
@@ -110,7 +123,7 @@ de datos externa. En producción se debe sobrescribir `SPRING_DATASOURCE_URL`,
 
 | Situación | Excepción | Respuesta HTTP |
 | --- | --- | --- |
-| Token no configurado, 401 o 403 | `GestoPagoAuthenticationException` | 401 |
+| Token no configurado, 401 o 403 del proveedor | `GestoPagoAuthenticationException` | 502 (el fallo es del servicio externo, no del cliente de la API) |
 | Timeout de conexión/lectura | `GestoPagoTimeoutException` | 504 |
 | Error de red o 5xx | `GestoPagoCommunicationException` | 502 |
 | 4xx distinto a autenticación, XML inválido o código de negocio != `01` | `GestoPagoResponseException` | 502 |
@@ -123,6 +136,9 @@ reportó GestoPago (sin XML ni credenciales):
 {
   "codigo": 1,
   "mensaje": "El servicio externo devolvió una respuesta no válida",
+  "tipo": "GESTOPAGO_RESPUESTA_INVALIDA",
+  "ruta": "/productos/gestopago/sincronizar",
+  "fecha": "2026-12-01T10:15:30-06:00",
   "codigoProveedor": "05",
   "mensajeProveedor": "Origen Valido"
 }

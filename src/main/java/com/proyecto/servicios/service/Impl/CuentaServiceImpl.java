@@ -7,9 +7,9 @@ import com.proyecto.servicios.enums.EstatusCuenta;
 import com.proyecto.servicios.mapper.CuentaMapper;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.ActualizacionCuentaRequest;
+import com.proyecto.servicios.model.onboarding.ConsultaCuentasRequest;
 import com.proyecto.servicios.model.onboarding.CrearCuentaRequest;
 import com.proyecto.servicios.model.onboarding.CuentaResponse;
-import com.proyecto.servicios.model.onboarding.SaldoResponse;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
 import com.proyecto.servicios.service.CuentaService;
@@ -20,7 +20,6 @@ import com.proyecto.servicios.service.exception.CuentaNoEncontradaException;
 import com.proyecto.servicios.service.exception.OperacionNoPermitidaException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -33,6 +32,7 @@ import java.util.List;
 
 import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.cuentaConEstatus;
 import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.cuentaDeCliente;
+import static com.proyecto.servicios.repositorys.onboarding.OnboardingSpecifications.igual;
 
 @Slf4j
 @Service
@@ -90,26 +90,13 @@ public class CuentaServiceImpl implements CuentaService {
 
     @Override
     @Transactional(readOnly = true)
-    public CuentaResponse obtenerPorNumero(String numeroCuenta) {
-        return cuentaMapper.toResponse(buscarCuenta(numeroCuenta));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public SaldoResponse consultarSaldo(String numeroCuenta) {
-        return cuentaRepository.consultarSaldo(numeroCuenta)
-                .orElseThrow(() -> new CuentaNoEncontradaException(numeroCuenta));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public PaginaResponse<CuentaResponse> buscar(Integer clienteId, EstatusCuenta estatus, int pagina, int tamanio) {
-        if (clienteId != null && !clienteRepository.existsById(clienteId)) {
-            throw new ClienteNoEncontradoException("id " + clienteId);
-        }
-        Specification<Cuenta> filtro = Specification.where(cuentaDeCliente(clienteId)).and(cuentaConEstatus(estatus));
+    public PaginaResponse<CuentaResponse> consultar(ConsultaCuentasRequest consulta) {
+        Specification<Cuenta> criterios = Specification
+                .<Cuenta>where(igual("numeroCuenta", consulta.numeroCuenta()))
+                .and(cuentaDeCliente(consulta.clienteId()))
+                .and(cuentaConEstatus(consulta.estatus()));
         return PaginaResponse.de(
-                cuentaRepository.findAll(filtro, PageRequest.of(pagina, tamanio, Sort.by("id"))),
+                cuentaRepository.findAll(criterios, consulta.paginacion(Sort.by("id"))),
                 cuentaMapper::toResponse);
     }
 
@@ -119,8 +106,9 @@ public class CuentaServiceImpl implements CuentaService {
      */
     @Override
     @Transactional
-    public CuentaResponse actualizar(String numeroCuenta, ActualizacionCuentaRequest request) {
-        Cuenta cuenta = buscarCuenta(numeroCuenta);
+    public CuentaResponse actualizar(ActualizacionCuentaRequest request) {
+        Cuenta cuenta = cuentaRepository.findByNumeroCuenta(request.numeroCuenta())
+                .orElseThrow(() -> new CuentaNoEncontradaException(request.numeroCuenta()));
         EstatusCuenta actual = cuenta.getEstatus();
         EstatusCuenta nuevo = request.estatus();
         if (actual == nuevo) {
@@ -148,10 +136,5 @@ public class CuentaServiceImpl implements CuentaService {
         List<Cuenta> activas = cuentaRepository.findByCliente_IdAndEstatusIn(clienteId, EnumSet.of(EstatusCuenta.ACTIVA));
         activas.forEach(cuenta -> cuenta.setEstatus(EstatusCuenta.INACTIVA));
         log.info("Cuentas inactivadas por baja del cliente id={}: {}", clienteId, activas.size());
-    }
-
-    private Cuenta buscarCuenta(String numeroCuenta) {
-        return cuentaRepository.findByNumeroCuenta(numeroCuenta)
-                .orElseThrow(() -> new CuentaNoEncontradaException(numeroCuenta));
     }
 }

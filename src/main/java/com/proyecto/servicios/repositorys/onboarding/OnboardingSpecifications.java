@@ -4,6 +4,8 @@ import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.enums.EstatusCuenta;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.OffsetDateTime;
@@ -34,6 +36,24 @@ public final class OnboardingSpecifications {
     /** Clientes registrados en un rango de fechas: límite superior exclusivo. */
     public static Specification<Cliente> registradoAntesDe(OffsetDateTime hasta) {
         return (raiz, consulta, cb) -> hasta == null ? null : cb.lessThan(raiz.get("fechaRegistro"), hasta);
+    }
+
+    /**
+     * Cliente dueño de un número de cuenta: {@code EXISTS (select 1 from cuentas where cliente_id = c.id
+     * and numero_cuenta = ?)}. La subconsulta usa el índice único del número de cuenta.
+     */
+    public static Specification<Cliente> clienteConCuenta(String numeroCuenta) {
+        return (raiz, consulta, cb) -> {
+            if (numeroCuenta == null) {
+                return null;
+            }
+            Subquery<Integer> cuentas = consulta.subquery(Integer.class);
+            Root<Cuenta> cuenta = cuentas.from(Cuenta.class);
+            cuentas.select(cb.literal(1)).where(
+                    cb.equal(cuenta.get("cliente"), raiz),
+                    cb.equal(cuenta.get("numeroCuenta"), numeroCuenta));
+            return cb.exists(cuentas);
+        };
     }
 
     public static Specification<Cuenta> cuentaDeCliente(Integer clienteId) {

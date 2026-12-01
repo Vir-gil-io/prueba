@@ -4,11 +4,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Respuesta de error enriquecida con el código y texto devueltos por el proveedor. */
+/** Error de la API enriquecido con el código y texto que devolvió el proveedor GestoPago. */
 @Getter
 @Setter
 @NoArgsConstructor
-public class GestoPagoErrorResponse extends GenericResponse {
+public class GestoPagoErrorResponse extends ErrorResponse {
 
     private String codigoProveedor;
 
