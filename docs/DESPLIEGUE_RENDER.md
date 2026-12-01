@@ -54,9 +54,12 @@ Los nombres de menú son los de la interfaz actual de Atlas (barra lateral → s
    el estado pase de *Pending* a *Active* (1–2 minutos). Render Free no tiene IP fija, por eso no se puede restringir
    por IP; la protección la dan el usuario, la contraseña y TLS (obligatorio en Atlas).
 5. **Cadena de conexión.** **Clusters** → **Connect** → **Drivers** → Driver **Java**, versión **5.x** o superior.
-   Copia la cadena, cambia `<db_password>` por la contraseña e inserta `gestopago` justo después de `.mongodb.net/`:
+   Copia la cadena en tu gestor de contraseñas (**nunca** en un archivo del repositorio) y haz dos cambios:
+   - Justo después de `mongodb+srv://` viene `onboarding_app:<db_password>@`: cambia `<db_password>` por la
+     contraseña del paso 3.
+   - Inserta `gestopago` justo después de `.mongodb.net/`. Sin credenciales, el resto de la cadena queda así:
    ```
-   mongodb+srv://onboarding_app:CONTRASENA@onboarding.xxxxx.mongodb.net/gestopago?retryWrites=true&w=majority&appName=onboarding
+   mongodb+srv://onboarding.xxxxx.mongodb.net/gestopago?retryWrites=true&w=majority&appName=onboarding
    ```
 6. **Probar la conexión** con `mongosh` (pide la contraseña sin mostrarla ni guardarla en el historial):
    ```powershell
@@ -117,10 +120,15 @@ Los nombres de menú son los de la interfaz actual de Atlas (barra lateral → s
    - `https://<tu-url>/actuator/health/liveness` → `{"status":"UP"}`
    - `https://<tu-url>/swagger-ui.html` → documentación interactiva
    - `https://<tu-url>/productos/gestopago` → catálogo desde Atlas
-3. Prueba el flujo completo desde PowerShell, cambiando la URL:
+3. Prueba el flujo completo desde PowerShell, cambiando la URL. La API queda pública en Internet, así que
+   elige una contraseña propia para el cliente de prueba (mínimo 8 caracteres, con mayúscula, minúscula, número
+   y carácter especial). `Read-Host` la pide sin dejarla en el historial ni en este repositorio:
 
    ```powershell
    $api = "https://servicios-onboarding-xxxx.onrender.com"
+   ```
+   ```powershell
+   $clave = Read-Host "Contraseña para el cliente de prueba"
    ```
    ```powershell
    $registro = @{
@@ -128,15 +136,19 @@ Los nombres de menú son los de la interfaz actual de Atlas (barra lateral → s
      contacto           = @{ correo = "juan.perez@correo.com"; telefonoMovil = "5512345678" }
      domicilio          = @{ calle = "Av. Insurgentes Sur"; numeroExterior = "1234"; colonia = "Del Valle"; municipio = "Benito Juárez"; estado = "Ciudad de México"; codigoPostal = "03100"; pais = "México" }
      informacionLaboral = @{ ocupacion = "Ingeniero"; empresa = "Tecnología Mexicana"; ingresoMensual = 35000 }
-     password           = "Segura#2024"
+     password           = $clave
    } | ConvertTo-Json -Depth 5
    Invoke-RestMethod -Method Post -Uri "$api/clientes" -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($registro))
    ```
    ```powershell
-   $login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json" -Body '{"correo":"juan.perez@correo.com","password":"Segura#2024"}'
+   $credenciales = @{ correo = "juan.perez@correo.com"; password = $clave } | ConvertTo-Json
+   $login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($credenciales))
    ```
    ```powershell
    Invoke-RestMethod -Uri "$api/clientes?curp=PELJ900515HDFRPN09" -Headers @{ Authorization = "Bearer $($login.token)" }
+   ```
+   ```powershell
+   Remove-Variable clave, credenciales, login
    ```
 
    También puedes importar `docs/postman/Onboarding.postman_collection.json` en Postman y cambiar la
