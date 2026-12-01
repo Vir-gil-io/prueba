@@ -1,7 +1,7 @@
 # Blueprint de Render: API Spring Boot (Docker) + PostgreSQL administrado.
 # MongoDB (catálogo GestoPago) no existe en Render: se usa MongoDB Atlas (MONGODB_URI).
 # Los secretos no se escriben aquí: Render los genera (generateValue) o los pide al crear el
-# Blueprint (sync: false). Guía paso a paso: docs/DESPLIEGUE_RENDER.md
+# Blueprint (sync: false). La guía paso a paso se entrega por separado, con el documento técnico.
 services:
   - type: web
     name: servicios-onboarding
