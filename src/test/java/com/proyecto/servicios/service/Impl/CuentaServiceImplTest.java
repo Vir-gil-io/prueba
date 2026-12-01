@@ -1,5 +1,9 @@
 package com.proyecto.servicios.service.Impl;
 
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
+import com.proyecto.servicios.model.onboarding.ConsultaCuentasRequest;
 import com.proyecto.servicios.config.OnboardingProperties;
 import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.entity.onboarding.Cuenta;
@@ -94,17 +98,26 @@ class CuentaServiceImplTest {
     }
 
     @Test
-    void consultarSaldoDeCuentaInexistente() {
-        when(cuentaRepository.consultarSaldo("0000000000")).thenReturn(Optional.empty());
+    void actualizarCuentaInexistenteEsNoEncontrada() {
+        when(cuentaRepository.findByNumeroCuenta("0000000000")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.consultarSaldo("0000000000")).isInstanceOf(CuentaNoEncontradaException.class);
+        assertThatThrownBy(() -> service.actualizar(new ActualizacionCuentaRequest("0000000000", EstatusCuenta.BLOQUEADA, null)))
+                .isInstanceOf(CuentaNoEncontradaException.class);
     }
 
     @Test
-    void buscarCuentasDeClienteInexistente() {
-        when(clienteRepository.existsById(9)).thenReturn(false);
+    void consultarCuentasIncluyeElSaldoYUsaLaPaginacionSolicitada() {
+        Cuenta cuenta = DatosPrueba.cuenta(DatosPrueba.cliente(1), EstatusCuenta.ACTIVA, "150.00");
+        when(cuentaRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(cuenta)));
 
-        assertThatThrownBy(() -> service.buscar(9, null, 0, 20)).isInstanceOf(ClienteNoEncontradoException.class);
+        var resultado = service.consultar(new ConsultaCuentasRequest("1234567897", null, null, 1, 10));
+
+        ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
+        verify(cuentaRepository).findAll(any(Specification.class), paginacion.capture());
+        assertThat(paginacion.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(paginacion.getValue().getPageSize()).isEqualTo(10);
+        assertThat(resultado.contenido()).singleElement()
+                .satisfies(c -> assertThat(c.saldo()).isEqualByComparingTo("150.00"));
     }
 
     @Test
@@ -112,7 +125,7 @@ class CuentaServiceImplTest {
         Cuenta cuenta = DatosPrueba.cuenta(DatosPrueba.cliente(1), EstatusCuenta.CANCELADA, "0.00");
         when(cuentaRepository.findByNumeroCuenta("1234567897")).thenReturn(Optional.of(cuenta));
 
-        assertThatThrownBy(() -> service.actualizar("1234567897", new ActualizacionCuentaRequest(EstatusCuenta.ACTIVA, null, null)))
+        assertThatThrownBy(() -> service.actualizar(new ActualizacionCuentaRequest("1234567897", EstatusCuenta.ACTIVA, null)))
                 .isInstanceOf(OperacionNoPermitidaException.class);
     }
 
@@ -123,7 +136,7 @@ class CuentaServiceImplTest {
         Cuenta cuenta = DatosPrueba.cuenta(cliente, EstatusCuenta.INACTIVA, "0.00");
         when(cuentaRepository.findByNumeroCuenta("1234567897")).thenReturn(Optional.of(cuenta));
 
-        assertThatThrownBy(() -> service.actualizar("1234567897", new ActualizacionCuentaRequest(EstatusCuenta.ACTIVA, null, null)))
+        assertThatThrownBy(() -> service.actualizar(new ActualizacionCuentaRequest("1234567897", EstatusCuenta.ACTIVA, null)))
                 .isInstanceOf(ClienteInactivoException.class);
         assertThat(cuenta.getEstatus()).isEqualTo(EstatusCuenta.INACTIVA);
     }
@@ -133,7 +146,7 @@ class CuentaServiceImplTest {
         Cuenta cuenta = DatosPrueba.cuenta(DatosPrueba.cliente(1), EstatusCuenta.ACTIVA, "10.00");
         when(cuentaRepository.findByNumeroCuenta("1234567897")).thenReturn(Optional.of(cuenta));
 
-        assertThatThrownBy(() -> service.actualizar("1234567897", new ActualizacionCuentaRequest(EstatusCuenta.CANCELADA, null, null)))
+        assertThatThrownBy(() -> service.actualizar(new ActualizacionCuentaRequest("1234567897", EstatusCuenta.CANCELADA, null)))
                 .isInstanceOf(OperacionNoPermitidaException.class)
                 .hasMessageContaining("saldo");
     }
@@ -143,7 +156,7 @@ class CuentaServiceImplTest {
         Cuenta cuenta = DatosPrueba.cuenta(DatosPrueba.cliente(1), EstatusCuenta.ACTIVA, "10.00");
         when(cuentaRepository.findByNumeroCuenta("1234567897")).thenReturn(Optional.of(cuenta));
 
-        CuentaResponse respuesta = service.actualizar("1234567897", new ActualizacionCuentaRequest(EstatusCuenta.BLOQUEADA, null, null));
+        CuentaResponse respuesta = service.actualizar(new ActualizacionCuentaRequest("1234567897", EstatusCuenta.BLOQUEADA, null));
 
         assertThat(respuesta.estatus()).isEqualTo(EstatusCuenta.BLOQUEADA);
         verify(cuentaRepository).saveAndFlush(cuenta);
@@ -154,7 +167,7 @@ class CuentaServiceImplTest {
         Cuenta cuenta = DatosPrueba.cuenta(DatosPrueba.cliente(1), EstatusCuenta.ACTIVA, "10.00");
         when(cuentaRepository.findByNumeroCuenta("1234567897")).thenReturn(Optional.of(cuenta));
 
-        service.actualizar("1234567897", new ActualizacionCuentaRequest(EstatusCuenta.ACTIVA, null, null));
+        service.actualizar(new ActualizacionCuentaRequest("1234567897", EstatusCuenta.ACTIVA, null));
 
         verify(cuentaRepository, never()).saveAndFlush(any());
     }

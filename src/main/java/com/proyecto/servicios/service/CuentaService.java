@@ -1,31 +1,27 @@
 package com.proyecto.servicios.service;
 
 import com.proyecto.servicios.entity.onboarding.Cliente;
-import com.proyecto.servicios.enums.EstatusCuenta;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.ActualizacionCuentaRequest;
+import com.proyecto.servicios.model.onboarding.ConsultaCuentasRequest;
 import com.proyecto.servicios.model.onboarding.CrearCuentaRequest;
 import com.proyecto.servicios.model.onboarding.CuentaResponse;
-import com.proyecto.servicios.model.onboarding.SaldoResponse;
 
 import java.math.BigDecimal;
 
 public interface CuentaService {
 
-    /** Abre una cuenta ACTIVA con número único para un cliente activo. */
+    /** Abre una cuenta ACTIVA con número único para un cliente activo (uso interno del registro). */
     CuentaResponse abrirCuenta(Cliente cliente, BigDecimal saldoInicial);
 
-    /** POST /cuentas: crea una cuenta adicional asociada a un cliente. */
+    /** Crea una cuenta adicional asociada a un cliente. */
     CuentaResponse crear(CrearCuentaRequest request);
 
-    CuentaResponse obtenerPorNumero(String numeroCuenta);
+    /** Consulta única de cuentas: número de cuenta, cliente y estatus, combinables. Incluye el saldo. */
+    PaginaResponse<CuentaResponse> consultar(ConsultaCuentasRequest consulta);
 
-    SaldoResponse consultarSaldo(String numeroCuenta);
-
-    /** Cuentas filtradas por cliente y/o estatus (p. ej. cuentas activas). */
-    PaginaResponse<CuentaResponse> buscar(Integer clienteId, EstatusCuenta estatus, int pagina, int tamanio);
-
-    CuentaResponse actualizar(String numeroCuenta, ActualizacionCuentaRequest request);
+    /** Cambia el estatus de la cuenta {@code request.numeroCuenta()} respetando las reglas de negocio. */
+    CuentaResponse actualizar(ActualizacionCuentaRequest request);
 
     /** Al dar de baja a un cliente, sus cuentas activas pasan a INACTIVA. */
     void inactivarCuentasDeCliente(Integer clienteId);

@@ -1,7 +1,9 @@
 package com.proyecto.servicios.controller;
 
+import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.gestopago.ProductoResponse;
 import com.proyecto.servicios.service.GestoPagoProductService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+@Tag(name = "Productos GestoPago", description = "Catálogo de productos, leído desde la caché MongoDB")
 @RestController
 @RequestMapping("/productos")
 public class ProductoController {
@@ -27,8 +30,9 @@ public class ProductoController {
      * 3 invocaciones por día, por lo que las consultas normales no llaman a la API.
      */
     @GetMapping(value = "/gestopago", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<ProductoResponse>> consultarProductos() {
-        return ResponseEntity.ok(gestoPagoProductService.obtenerProductos());
+    public ResponseEntity<RespuestaApi<List<ProductoResponse>>> consultarProductos() {
+        List<ProductoResponse> productos = gestoPagoProductService.obtenerProductos();
+        return ResponseEntity.ok(RespuestaApi.exito("Catálogo de productos: " + productos.size() + " productos", productos));
     }
 
     /**
@@ -36,7 +40,9 @@ public class ProductoController {
      * Debe usarse solo cuando sea necesario, por el límite diario del proveedor.
      */
     @PostMapping(value = "/gestopago/sincronizar", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<List<ProductoResponse>> sincronizarProductos() {
-        return ResponseEntity.ok(gestoPagoProductService.sincronizarProductos());
+    public ResponseEntity<RespuestaApi<List<ProductoResponse>>> sincronizarProductos() {
+        List<ProductoResponse> productos = gestoPagoProductService.sincronizarProductos();
+        return ResponseEntity.ok(RespuestaApi.exito(
+                "Catálogo sincronizado con GestoPago: " + productos.size() + " productos", productos));
     }
 }

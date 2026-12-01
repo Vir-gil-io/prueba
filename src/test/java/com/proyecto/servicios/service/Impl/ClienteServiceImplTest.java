@@ -5,7 +5,8 @@ import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.mapper.ClienteMapper;
 import com.proyecto.servicios.model.onboarding.ActualizacionClienteRequest;
 import com.proyecto.servicios.model.onboarding.CuentaResponse;
-import com.proyecto.servicios.model.onboarding.FiltroClientes;
+import com.proyecto.servicios.model.onboarding.ClienteResponse;
+import com.proyecto.servicios.model.onboarding.ConsultaClientesRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.enums.EstatusCuenta;
@@ -27,6 +28,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -149,34 +155,59 @@ class ClienteServiceImplTest {
     }
 
     @Test
-    void obtenerPorIdInexistente() {
+    void actualizarClienteInexistenteEsNoEncontrado() {
         when(clienteRepository.findById(99)).thenReturn(Optional.empty());
+        var cambio = new ActualizacionClienteRequest(99, null, null, null, null, false, null);
 
-        assertThatThrownBy(() -> service.obtenerPorId(99))
+        assertThatThrownBy(() -> service.actualizar(cambio))
                 .isInstanceOf(ClienteNoEncontradoException.class)
                 .hasMessageContaining("id 99");
     }
 
     @Test
-    void obtenerPorCurpBuscaElValorNormalizado() {
-        when(clienteRepository.findByCurp(DatosPrueba.CURP)).thenReturn(Optional.of(DatosPrueba.cliente(1)));
+    void consultarSinPaginacionUsaLaPrimeraPaginaDeVeinteOrdenadaPorId() {
+        when(clienteRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(DatosPrueba.cliente(1))));
 
-        assertThat(service.obtenerPorCurp(" pelj900515hdfrpn09 ").id()).isEqualTo(1);
+        var resultado = service.consultar(consulta(null, null, null, null));
+
+        ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
+        verify(clienteRepository).findAll(any(Specification.class), paginacion.capture());
+        assertThat(paginacion.getValue().getPageNumber()).isZero();
+        assertThat(paginacion.getValue().getPageSize()).isEqualTo(20);
+        assertThat(paginacion.getValue().getSort()).isEqualTo(Sort.by("id"));
+        assertThat(resultado.contenido()).extracting(ClienteResponse::id).containsExactly(1);
     }
 
     @Test
-    void buscarRechazaRangoDeFechasInvertido() {
-        FiltroClientes filtro = new FiltroClientes(null, null, null, null,
-                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1));
+    void consultarRespetaLaPaginacionSolicitada() {
+        when(clienteRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
-        assertThatThrownBy(() -> service.buscar(filtro, 0, 20)).isInstanceOf(ValidacionException.class);
+        service.consultar(consulta(null, null, 2, 5));
+
+        ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
+        verify(clienteRepository).findAll(any(Specification.class), paginacion.capture());
+        assertThat(paginacion.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(paginacion.getValue().getPageSize()).isEqualTo(5);
+    }
+
+    @Test
+    void consultarRechazaRangoDeFechasInvertido() {
+        var invertido = consulta(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1), null, null);
+
+        assertThatThrownBy(() -> service.consultar(invertido)).isInstanceOf(ValidacionException.class);
+        verify(clienteRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    private static ConsultaClientesRequest consulta(LocalDate desde, LocalDate hasta, Integer pagina, Integer tamanio) {
+        return new ConsultaClientesRequest(null, null, null, null, null, null, null, null, null, desde, hasta, pagina, tamanio);
     }
 
     @Test
     void actualizarSinCambiosEsErrorDeValidacion() {
-        ActualizacionClienteRequest vacia = new ActualizacionClienteRequest(null, null, null, null, null, null);
+        ActualizacionClienteRequest vacia = new ActualizacionClienteRequest(1, null, null, null, null, null, null);
 
-        assertThatThrownBy(() -> service.actualizar(1, vacia)).isInstanceOf(ValidacionException.class);
+        assertThatThrownBy(() -> service.actualizar(vacia)).isInstanceOf(ValidacionException.class);
     }
 
     @Test
@@ -184,7 +215,7 @@ class ClienteServiceImplTest {
         Cliente cliente = DatosPrueba.cliente(1);
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
 
-        var respuesta = service.actualizar(1, new ActualizacionClienteRequest(null, null, null, null, false, null));
+        var respuesta = service.actualizar(new ActualizacionClienteRequest(1, null, null, null, null, false, null));
 
         assertThat(cliente.isActivo()).isFalse();
         assertThat(cliente.getFechaBaja()).isEqualTo(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC));
@@ -199,7 +230,7 @@ class ClienteServiceImplTest {
         cliente.darDeBaja(OffsetDateTime.now());
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
 
-        service.actualizar(1, new ActualizacionClienteRequest(null, null, null, null, true, null));
+        service.actualizar(new ActualizacionClienteRequest(1, null, null, null, null, true, null));
 
         assertThat(cliente.isActivo()).isTrue();
         assertThat(cliente.getFechaBaja()).isNull();
@@ -212,10 +243,10 @@ class ClienteServiceImplTest {
         Cliente cliente = DatosPrueba.cliente(1);
         cliente.darDeBaja(OffsetDateTime.now());
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
-        var cambio = new ActualizacionClienteRequest(null, null, null,
+        var cambio = new ActualizacionClienteRequest(1, null, null, null,
                 new ActualizacionClienteRequest.InformacionLaboral("Contador", null, null), null, null);
 
-        assertThatThrownBy(() -> service.actualizar(1, cambio)).isInstanceOf(ClienteInactivoException.class);
+        assertThatThrownBy(() -> service.actualizar(cambio)).isInstanceOf(ClienteInactivoException.class);
     }
 
     @Test
@@ -223,10 +254,10 @@ class ClienteServiceImplTest {
         Cliente cliente = DatosPrueba.cliente(1);
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
         when(clienteRepository.existsByCorreoAndIdNot("otro@correo.com", 1)).thenReturn(true);
-        var cambio = new ActualizacionClienteRequest(null,
+        var cambio = new ActualizacionClienteRequest(1, null,
                 new ActualizacionClienteRequest.Contacto("Otro@Correo.com", null, null), null, null, null, null);
 
-        assertThatThrownBy(() -> service.actualizar(1, cambio)).isInstanceOf(CorreoDuplicadoException.class);
+        assertThatThrownBy(() -> service.actualizar(cambio)).isInstanceOf(CorreoDuplicadoException.class);
         assertThat(cliente.getCorreo()).isEqualTo(DatosPrueba.CORREO);
     }
 
@@ -237,13 +268,13 @@ class ClienteServiceImplTest {
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
         when(clienteRepository.existsByCorreoAndIdNot(anyString(), eq(1))).thenReturn(false);
         when(usuarioService.correoEnUso("nuevo@correo.com", 1)).thenReturn(false);
-        var cambio = new ActualizacionClienteRequest(
+        var cambio = new ActualizacionClienteRequest(1, 
                 new ActualizacionClienteRequest.DatosPersonales(null, "", null, null, null, null, null, null, null, null),
                 new ActualizacionClienteRequest.Contacto("nuevo@correo.com", null, null),
                 new ActualizacionClienteRequest.Domicilio(null, null, null, null, null, null, "06600", null),
                 null, null, null);
 
-        service.actualizar(1, cambio);
+        service.actualizar(cambio);
 
         assertThat(cliente.getSegundoNombre()).isNull();
         assertThat(cliente.getCorreo()).isEqualTo("nuevo@correo.com");

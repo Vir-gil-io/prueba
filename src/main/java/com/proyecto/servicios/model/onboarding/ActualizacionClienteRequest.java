@@ -12,6 +12,7 @@ import com.proyecto.servicios.validacion.TextoValido;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
@@ -21,12 +22,17 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * Actualización parcial (PATCH) de un cliente. Solo se modifican las secciones y campos enviados;
- * un campo ausente o {@code null} conserva su valor. En los campos opcionales una cadena vacía
- * borra el valor. CURP, RFC y número de cuenta no se pueden modificar: si se envían se rechaza
- * la petición. {@code activo=false} da de baja lógica al cliente y {@code activo=true} lo reactiva.
+ * Actualización parcial (PATCH) de un cliente. {@code id} identifica al cliente y no cambia. Solo se
+ * modifican las secciones y campos enviados; un campo ausente o {@code null} conserva su valor. En
+ * los campos opcionales una cadena vacía borra el valor. CURP, RFC y número de cuenta no se pueden
+ * modificar: si se envían se rechaza la petición; los campos que asigna el servidor (fechas, versión)
+ * no existen en este DTO y también se rechazan. {@code activo=false} da de baja lógica al cliente y
+ * {@code activo=true} lo reactiva.
  */
 public record ActualizacionClienteRequest(
+        @Schema(description = "Cliente a modificar", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotNull(message = "es obligatorio") @Positive(message = "debe ser mayor a cero") Integer id,
+
         @Valid DatosPersonales datosPersonales,
         @Valid Contacto contacto,
         @Valid Domicilio domicilio,
@@ -38,7 +44,7 @@ public record ActualizacionClienteRequest(
         @Schema(hidden = true)
         @Null(message = "no se puede modificar") String numeroCuenta) {
 
-    /** {@code true} si la petición no trae ningún cambio. */
+    /** {@code true} si la petición no trae ningún cambio (el {@code id} solo identifica al cliente). */
     public boolean estaVacia() {
         return datosPersonales == null && contacto == null && domicilio == null && informacionLaboral == null
                 && activo == null;

@@ -2,10 +2,8 @@ package com.proyecto.servicios.repositorys.onboarding;
 
 import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.enums.EstatusCuenta;
-import com.proyecto.servicios.model.onboarding.SaldoResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -25,10 +23,4 @@ public interface CuentaRepository extends JpaRepository<Cuenta, Long>, JpaSpecif
 
     List<Cuenta> findByCliente_IdAndEstatusIn(Integer clienteId, Collection<EstatusCuenta> estatus);
 
-    /** Consultar saldo de una cuenta: proyección que solo lee las columnas necesarias. */
-    @Query("""
-            select new com.proyecto.servicios.model.onboarding.SaldoResponse(c.numeroCuenta, c.saldo, c.estatus)
-            from Cuenta c where c.numeroCuenta = :numeroCuenta
-            """)
-    Optional<SaldoResponse> consultarSaldo(String numeroCuenta);
 }
