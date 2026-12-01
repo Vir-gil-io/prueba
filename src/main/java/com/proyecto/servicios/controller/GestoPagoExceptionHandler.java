@@ -9,14 +9,21 @@ import com.proyecto.servicios.model.GenericResponse;
 import com.proyecto.servicios.model.GestoPagoErrorResponse;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Convierte fallos de integración en respuestas HTTP claras, sin filtrar credenciales. */
+/**
+ * Convierte fallos de integración en respuestas HTTP claras, sin filtrar credenciales.
+ * Precedencia máxima: se evalúa antes que {@link OnboardingExceptionHandler}, que tiene el
+ * manejador genérico de {@code Exception}.
+ */
 @Slf4j
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class GestoPagoExceptionHandler {
 
     @ExceptionHandler(GestoPagoAuthenticationException.class)

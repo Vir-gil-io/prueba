@@ -1,3 +1,15 @@
+# Servicios Proyecto
+
+| Módulo | Documentación |
+| --- | --- |
+| Onboarding de clientes personas físicas (clientes, cuentas, usuarios, login JWT) | Documento técnico entregado por separado: diagrama entidad-relación, script de base de datos, despliegue en Render y evidencias de pruebas |
+| Integración con GestoPago / PuntoRed (catálogo de productos) | Este archivo, a continuación |
+
+Swagger UI: `http://localhost:8081/swagger-ui.html`. Los endpoints de clientes, cuentas y usuarios requieren el JWT
+de `POST /auth/login` (botón **Authorize**).
+
+---
+
 # Integración con GestoPago / PuntoRed
 
 Proyecto Java Spring Boot 3.3.6 (Java 17) al que se le agregó el consumo del servicio externo:
@@ -66,7 +78,7 @@ correctamente las comas y comillas del campo `legend`, y hace `upsert` por `_id`
 ejecutar varias veces sin duplicar registros.
 
 ```powershell
-.\gradlew.bat importCatalogo "-Pcsv=C:\Users\jifac\Downloads\gestopago.catalogo_productos.csv"
+.\gradlew.bat importCatalogo "-Pcsv=C:\ruta\gestopago.catalogo_productos.csv"
 ```
 
 Parámetros opcionales:
