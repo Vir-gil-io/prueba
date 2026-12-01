@@ -31,25 +31,42 @@ Verifica en `https://github.com/Vir-gil-io/prueba/tree/feature/IntegracionClient
 
 ## Paso 2. MongoDB Atlas (catálogo de productos)
 
-1. Entra a <https://www.mongodb.com/cloud/atlas/register> y crea una cuenta, o inicia sesión.
-2. **Create** → plan **M0 (Free)** → proveedor AWS, región `us-east-1` (cerca de Render Ohio) → **Create Deployment**.
-3. En **Database Access** → **Add New Database User**:
-   - Método: *Password*.
-   - Usuario: `onboarding_app`.
-   - Genera una contraseña con **Autogenerate Secure Password** y guárdala en tu gestor de contraseñas.
-   - Rol: *Read and write to any database*.
-4. En **Network Access** → **Add IP Address** → **Allow Access from Anywhere** (`0.0.0.0/0`).
-   El plan Free de Render no tiene IP fija, así que no se puede restringir por IP. La protección la dan el
-   usuario y la contraseña.
-5. En **Database** → **Connect** → **Drivers** copia la cadena de conexión. Agrégale el nombre de la base
-   `gestopago` antes del `?`:
+Los nombres de menú son los de la interfaz actual de Atlas (barra lateral → sección **Security**).
+
+1. **Cuenta.** Regístrate en <https://www.mongodb.com/cloud/atlas/register> (con Google o con correo; si usas
+   correo, confírmalo). Atlas te pide crear una organización y un proyecto: llama al proyecto `onboarding-clientes`.
+2. **Cluster gratuito.** En **Clusters** → **Create** (o **Build a Cluster**):
+   - Plan: **Free**. No elijas *Flex* ni *Dedicated*, que son de pago.
+   - Proveedor **AWS**, región **us-east-2 (Ohio)** si aparece (es donde corre Render), si no **us-east-1 (N. Virginia)**.
+   - Nombre: `onboarding`. Desmarca **Preload sample dataset**.
+   - **Create Deployment**. Si aparece el asistente "Connect to onboarding", ciérralo: los pasos 3 y 4 lo hacen
+     de forma explícita.
+3. **Usuario de la base.** Barra lateral → **Security** → **Database & Network Access** → **Database Users** →
+   **Add New Database User**:
+   - Authentication Method: **Password**. Usuario: `onboarding_app`.
+   - **Autogenerate Secure Password** → **Copy** y guárdala en tu gestor de contraseñas (la generada solo trae
+     letras y números; si escribes una propia con `@ : / ? # %`, tendrás que codificarla en la URL).
+   - Database User Privileges → **Specific Privileges** → **Add Specific Privilege** → rol **readWrite**,
+     database **`gestopago`**, colección vacía. Mínimo privilegio: el usuario solo puede tocar esa base.
+   - **Add User**.
+4. **Acceso de red.** **Security** → **Database & Network Access** → **IP Access List** → **Add IP Address** →
+   **Allow Access from Anywhere** (`0.0.0.0/0`), comentario `Render Free (sin IP fija)` → **Confirm**. Espera a que
+   el estado pase de *Pending* a *Active* (1–2 minutos). Render Free no tiene IP fija, por eso no se puede restringir
+   por IP; la protección la dan el usuario, la contraseña y TLS (obligatorio en Atlas).
+5. **Cadena de conexión.** **Clusters** → **Connect** → **Drivers** → Driver **Java**, versión **5.x** o superior.
+   Copia la cadena, cambia `<db_password>` por la contraseña e inserta `gestopago` justo después de `.mongodb.net/`:
    ```
-   mongodb+srv://onboarding_app:<contraseña>@<tu-cluster>.mongodb.net/gestopago?retryWrites=true&w=majority
+   mongodb+srv://onboarding_app:CONTRASENA@onboarding.xxxxx.mongodb.net/gestopago?retryWrites=true&w=majority&appName=onboarding
    ```
-6. Importa el CSV del catálogo a Atlas desde tu PC. La variable evita que la contraseña quede en el historial
-   de comandos:
+6. **Probar la conexión** con `mongosh` (pide la contraseña sin mostrarla ni guardarla en el historial):
    ```powershell
-   $env:MONGODB_URI = "mongodb+srv://onboarding_app:<contraseña>@<tu-cluster>.mongodb.net/gestopago?retryWrites=true&w=majority"
+   mongosh "mongodb+srv://onboarding.xxxxx.mongodb.net/gestopago" --username onboarding_app
+   ```
+   Dentro de mongosh, `db.runCommand({ ping: 1 })` debe responder `{ ok: 1 }`. Sal con `exit`.
+7. **Importar el CSV.** Desde la carpeta del proyecto. `Read-Host` pide la cadena sin dejarla en el historial
+   de PowerShell:
+   ```powershell
+   $env:MONGODB_URI = Read-Host "Pega la cadena de Atlas"
    ```
    ```powershell
    .\gradlew.bat importCatalogo "-Pcsv=C:\Users\jifac\Downloads\gestopago.catalogo_productos.csv"
@@ -57,8 +74,10 @@ Verifica en `https://github.com/Vir-gil-io/prueba/tree/feature/IntegracionClient
    ```powershell
    Remove-Item Env:MONGODB_URI
    ```
-   En Atlas → **Browse Collections** debe aparecer `gestopago.catalogo_productos` con los mismos documentos
-   que tienes en local (903).
+   La salida debe terminar con `MongoDB gestopago.catalogo_productos: 903 documentos en total` (lo mismo que tu
+   Mongo local). La importación es idempotente: si la repites no duplica nada.
+8. **Verificar.** **Clusters** → **Browse Collections** → `gestopago` → `catalogo_productos`: 903 documentos.
+   Guarda la cadena del paso 5: es el valor de `MONGODB_URI` en Render.
 
 ## Paso 3. Crear la cuenta de Render y conectar GitHub
 
