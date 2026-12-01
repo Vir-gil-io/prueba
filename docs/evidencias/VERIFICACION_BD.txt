@@ -1,0 +1,175 @@
+Salida de: psql -d onboarding_clientes -f docs/evidencias/verificacion_bd.sql (2026-12-01T16:15Z, PostgreSQL 18.1 local)
+
+El paginador no se usar�.
+== Migraciones aplicadas
+ version |         description          | success 
+---------+------------------------------+---------
+ 1       | create gestopago tokens      | t
+ 2       | onboarding clientes          | t
+ 3       | indices parciales onboarding | t
+(3 filas)
+
+== Restricciones por tabla
+   tabla    |               restriccion               |    tipo     
+------------+-----------------------------------------+-------------
+ clientes   | ck_clientes_apellido_materno            | CHECK
+ clientes   | ck_clientes_apellido_paterno            | CHECK
+ clientes   | ck_clientes_baja                        | CHECK
+ clientes   | ck_clientes_correo                      | CHECK
+ clientes   | ck_clientes_curp                        | CHECK
+ clientes   | ck_clientes_estado_civil                | CHECK
+ clientes   | ck_clientes_fecha_nacimiento            | CHECK
+ clientes   | ck_clientes_ingreso_mensual             | CHECK
+ clientes   | ck_clientes_nombre                      | CHECK
+ clientes   | ck_clientes_rfc                         | CHECK
+ clientes   | ck_clientes_segundo_nombre              | CHECK
+ clientes   | ck_clientes_sexo                        | CHECK
+ clientes   | ck_clientes_telefono_alternativo        | CHECK
+ clientes   | ck_clientes_telefono_movil              | CHECK
+ clientes   | pk_clientes                             | PRIMARY KEY
+ clientes   | uq_clientes_correo                      | UNIQUE
+ clientes   | uq_clientes_curp                        | UNIQUE
+ clientes   | uq_clientes_rfc                         | UNIQUE
+ clientes   | clientes_activo_not_null                | 
+ clientes   | clientes_apellido_materno_not_null      | 
+ clientes   | clientes_apellido_paterno_not_null      | 
+ clientes   | clientes_correo_not_null                | 
+ clientes   | clientes_curp_not_null                  | 
+ clientes   | clientes_empresa_not_null               | 
+ clientes   | clientes_estado_civil_not_null          | 
+ clientes   | clientes_fecha_actualizacion_not_null   | 
+ clientes   | clientes_fecha_nacimiento_not_null      | 
+ clientes   | clientes_fecha_registro_not_null        | 
+ clientes   | clientes_id_not_null                    | 
+ clientes   | clientes_ingreso_mensual_not_null       | 
+ clientes   | clientes_nacionalidad_not_null          | 
+ clientes   | clientes_nombre_not_null                | 
+ clientes   | clientes_ocupacion_not_null             | 
+ clientes   | clientes_rfc_not_null                   | 
+ clientes   | clientes_sexo_not_null                  | 
+ clientes   | clientes_telefono_movil_not_null        | 
+ clientes   | clientes_version_not_null               | 
+ domicilios | ck_domicilios_codigo_postal             | CHECK
+ domicilios | fk_domicilios_cliente                   | FOREIGN KEY
+ domicilios | pk_domicilios                           | PRIMARY KEY
+ domicilios | domicilios_calle_not_null               | 
+ domicilios | domicilios_cliente_id_not_null          | 
+ domicilios | domicilios_codigo_postal_not_null       | 
+ domicilios | domicilios_colonia_not_null             | 
+ domicilios | domicilios_estado_not_null              | 
+ domicilios | domicilios_fecha_actualizacion_not_null | 
+ domicilios | domicilios_municipio_not_null           | 
+ domicilios | domicilios_numero_exterior_not_null     | 
+ domicilios | domicilios_pais_not_null                | 
+ cuentas    | ck_cuentas_estatus                      | CHECK
+ cuentas    | ck_cuentas_numero_cuenta                | CHECK
+ cuentas    | ck_cuentas_saldo                        | CHECK
+ cuentas    | fk_cuentas_cliente                      | FOREIGN KEY
+ cuentas    | pk_cuentas                              | PRIMARY KEY
+ cuentas    | uq_cuentas_numero_cuenta                | UNIQUE
+ cuentas    | cuentas_cliente_id_not_null             | 
+ cuentas    | cuentas_estatus_not_null                | 
+ cuentas    | cuentas_fecha_actualizacion_not_null    | 
+ cuentas    | cuentas_fecha_apertura_not_null         | 
+ cuentas    | cuentas_id_not_null                     | 
+ cuentas    | cuentas_numero_cuenta_not_null          | 
+ cuentas    | cuentas_saldo_not_null                  | 
+ cuentas    | cuentas_version_not_null                | 
+ usuarios   | ck_usuarios_correo                      | CHECK
+ usuarios   | ck_usuarios_password                    | CHECK
+ usuarios   | fk_usuarios_cliente                     | FOREIGN KEY
+ usuarios   | pk_usuarios                             | PRIMARY KEY
+ usuarios   | uq_usuarios_cliente                     | UNIQUE
+ usuarios   | uq_usuarios_correo                      | UNIQUE
+ usuarios   | usuarios_activo_not_null                | 
+ usuarios   | usuarios_cliente_id_not_null            | 
+ usuarios   | usuarios_correo_not_null                | 
+ usuarios   | usuarios_fecha_actualizacion_not_null   | 
+ usuarios   | usuarios_fecha_creacion_not_null        | 
+ usuarios   | usuarios_id_not_null                    | 
+ usuarios   | usuarios_password_not_null              | 
+(76 filas)
+
+== Índices (incluye los parciales)
+   tabla    |            indice             |                                                          definicion                                                          
+------------+-------------------------------+------------------------------------------------------------------------------------------------------------------------------
+ clientes   | ix_clientes_activos           | CREATE INDEX ix_clientes_activos ON public.clientes USING btree (id) WHERE activo
+ clientes   | ix_clientes_apellido_materno  | CREATE INDEX ix_clientes_apellido_materno ON public.clientes USING btree (apellido_materno)
+ clientes   | ix_clientes_apellido_paterno  | CREATE INDEX ix_clientes_apellido_paterno ON public.clientes USING btree (apellido_paterno)
+ clientes   | ix_clientes_fecha_registro    | CREATE INDEX ix_clientes_fecha_registro ON public.clientes USING btree (fecha_registro)
+ clientes   | ix_clientes_nombre            | CREATE INDEX ix_clientes_nombre ON public.clientes USING btree (nombre)
+ clientes   | pk_clientes                   | CREATE UNIQUE INDEX pk_clientes ON public.clientes USING btree (id)
+ clientes   | uq_clientes_correo            | CREATE UNIQUE INDEX uq_clientes_correo ON public.clientes USING btree (correo)
+ clientes   | uq_clientes_curp              | CREATE UNIQUE INDEX uq_clientes_curp ON public.clientes USING btree (curp)
+ clientes   | uq_clientes_rfc               | CREATE UNIQUE INDEX uq_clientes_rfc ON public.clientes USING btree (rfc)
+ cuentas    | ix_cuentas_activas            | CREATE INDEX ix_cuentas_activas ON public.cuentas USING btree (cliente_id) WHERE ((estatus)::text = 'ACTIVA'::text)
+ cuentas    | ix_cuentas_cliente_id         | CREATE INDEX ix_cuentas_cliente_id ON public.cuentas USING btree (cliente_id)
+ cuentas    | ix_cuentas_estatus_no_activas | CREATE INDEX ix_cuentas_estatus_no_activas ON public.cuentas USING btree (estatus) WHERE ((estatus)::text <> 'ACTIVA'::text)
+ cuentas    | pk_cuentas                    | CREATE UNIQUE INDEX pk_cuentas ON public.cuentas USING btree (id)
+ cuentas    | uq_cuentas_numero_cuenta      | CREATE UNIQUE INDEX uq_cuentas_numero_cuenta ON public.cuentas USING btree (numero_cuenta)
+ domicilios | pk_domicilios                 | CREATE UNIQUE INDEX pk_domicilios ON public.domicilios USING btree (cliente_id)
+ usuarios   | pk_usuarios                   | CREATE UNIQUE INDEX pk_usuarios ON public.usuarios USING btree (id)
+ usuarios   | uq_usuarios_cliente           | CREATE UNIQUE INDEX uq_usuarios_cliente ON public.usuarios USING btree (cliente_id)
+ usuarios   | uq_usuarios_correo            | CREATE UNIQUE INDEX uq_usuarios_correo ON public.usuarios USING btree (correo)
+(18 filas)
+
+== Llaves foráneas sin índice (debe salir vacío)
+ tabla | columna 
+-------+---------
+(0 filas)
+
+== Datos tras ejecutar la colección de Postman (baja lógica aplicada al final)
+ id | nombre | apellido_paterno |        curp        | activo | tiene_fecha_baja | usuario_activo | hash_bcrypt | longitud_hash 
+----+--------+------------------+--------------------+--------+------------------+----------------+-------------+---------------
+  1 | JUAN   | PEREZ            | PELJ900515HDFRPN09 | f      | t                | f              | $2a$10$…    |            60
+(1 fila)
+
+ numero_cuenta | saldo | estatus  
+---------------+-------+----------
+ 8139438611    |  0.00 | INACTIVA
+ 7495523677    |  0.00 | INACTIVA
+(2 filas)
+
+== La base rechaza datos inválidos aunque se salte la API (cada INSERT debe fallar)
+BEGIN
+psql:docs/evidencias/verificacion_bd.sql:34: ERROR:  el nuevo registro para la relación «cuentas» viola la restricción «check» «ck_cuentas_saldo»
+DETALLE:  La fila que falla contiene (4, 2026-12-01 16:15:16.827045+00, 2026-12-01 16:15:16.827045+00, 1, 0, -1.00, 9999999999, ACTIVA).
+ROLLBACK
+BEGIN
+psql:docs/evidencias/verificacion_bd.sql:37: ERROR:  el nuevo registro para la relación «cuentas» viola la restricción «check» «ck_cuentas_numero_cuenta»
+DETALLE:  La fila que falla contiene (5, 2026-12-01 16:15:16.829564+00, 2026-12-01 16:15:16.829564+00, 1, 0, 0.00, 12345, ACTIVA).
+ROLLBACK
+BEGIN
+psql:docs/evidencias/verificacion_bd.sql:43: ERROR:  el nuevo registro para la relación «clientes» viola la restricción «check» «ck_clientes_curp»
+DETALLE:  La fila que falla contiene (3, 0, 2026-12-01 16:15:16.831215+00, 2026-12-01 16:15:16.831215+00, null, 1990-01-01, t, H, 1000.00, ANA, null, LOPEZ, RUIZ, CURP-INVALIDA, RFC, MEXICANA, SOLTERO, ana@correo.com, 123, null, X, Y).
+ROLLBACK
+BEGIN
+psql:docs/evidencias/verificacion_bd.sql:46: ERROR:  el nuevo registro para la relación «clientes» viola la restricción «check» «ck_clientes_baja»
+DETALLE:  La fila que falla contiene (1, 2, 2026-12-01 16:14:36.206901+00, 2026-12-01 16:14:37.693932+00, null, 1990-05-15, f, H, 42000.50, JUAN, CARLOS, PEREZ, LOPEZ, PELJ900515HDFRPN09, PELJ900515AB1, MEXICANA, SOLTERO, juan.perez@correo.com, 5512345678, 5511112222, Ingeniero de software, Tecnología Mexicana S.A. de C.V.).
+ROLLBACK
+== Plan de consulta: búsqueda por CURP usa el índice único
+SET
+                        QUERY PLAN                         
+-----------------------------------------------------------
+ Index Scan using uq_clientes_curp on clientes
+   Index Cond: ((curp)::text = 'PELJ900515HDFRPN09'::text)
+(2 filas)
+
+== Plan de consulta: cuentas activas de un cliente usa el índice parcial
+                   QUERY PLAN                   
+------------------------------------------------
+ Index Scan using ix_cuentas_activas on cuentas
+   Index Cond: (cliente_id = 1)
+(2 filas)
+
+== Plan de consulta: clientes activos usa el índice parcial
+                      QUERY PLAN                      
+------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on clientes
+         Recheck Cond: activo
+         ->  Bitmap Index Scan on ix_clientes_activos
+(5 filas)
+
+RESET

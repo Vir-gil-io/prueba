@@ -233,8 +233,26 @@ El manejador también traduce:
 - 9 pruebas de integración de punta a punta (`OnboardingApiIntegrationTest`): contexto completo, migraciones
   reales en H2, seguridad, errores y cabeceras.
 - Reporte HTML: `build/reports/tests/test/index.html`. Cobertura: `build/reports/jacoco/test/html/index.html`.
-- Evidencias de la API en ejecución: [`evidencias/`](evidencias/).
-- Colección de Postman: [`postman/Onboarding.postman_collection.json`](postman/Onboarding.postman_collection.json).
+- Colección de Postman: [`postman/Onboarding.postman_collection.json`](postman/Onboarding.postman_collection.json)
+  (34 peticiones, todas con la verificación del código HTTP esperado).
+
+Evidencias de la API en ejecución (en [`evidencias/`](evidencias/)):
+
+| Evidencia | Resultado |
+| --- | --- |
+| [`EVIDENCIAS_POSTGRESQL.md`](evidencias/EVIDENCIAS_POSTGRESQL.md): la colección completa contra PostgreSQL 18 | 34/34 con el código esperado |
+| [`EVIDENCIAS_H2.md`](evidencias/EVIDENCIAS_H2.md): la misma colección contra el jar empaquetado con H2 | 34/34 |
+| [`VERIFICACION_BD.txt`](evidencias/VERIFICACION_BD.txt): restricciones, índices, FKs sin índice, datos y planes de ejecución | 0 FK sin índice; los 4 `INSERT`/`UPDATE` inválidos rechazados por `CHECK`; `EXPLAIN` usa `uq_clientes_curp`, `ix_cuentas_activas` e `ix_clientes_activos` |
+| 6 registros idénticos enviados **en paralelo** | 1 × 201 y 5 × 409 (`CLIENTE_YA_REGISTRADO`/`CURP_DUPLICADA`); ningún 500 |
+
+Para regenerar las evidencias con la aplicación levantada:
+
+```powershell
+node docs/evidencias/ejecutar_evidencias.mjs http://localhost:8081 docs/evidencias/EVIDENCIAS_POSTGRESQL.md "PostgreSQL local"
+```
+```powershell
+psql -d onboarding_clientes -f docs/evidencias/verificacion_bd.sql
+```
 
 ## 12. Ejecución local
 
