@@ -1,3 +1,18 @@
+# Servicios Proyecto
+
+| Módulo | Documentación |
+| --- | --- |
+| Onboarding de clientes personas físicas (clientes, cuentas, usuarios, login JWT) | [`docs/DOCUMENTO_TECNICO.md`](docs/DOCUMENTO_TECNICO.md) |
+| Diagrama entidad-relación y script de base de datos | [`docs/bd/`](docs/bd/) |
+| Despliegue en Render paso a paso | [`docs/DESPLIEGUE_RENDER.md`](docs/DESPLIEGUE_RENDER.md) |
+| Evidencias de pruebas y colección de Postman | [`docs/evidencias/`](docs/evidencias/), [`docs/postman/`](docs/postman/) |
+| Integración con GestoPago / PuntoRed (catálogo de productos) | Este archivo, a continuación |
+
+Swagger UI: `http://localhost:8081/swagger-ui.html`. Los endpoints de clientes, cuentas y usuarios requieren el JWT
+de `POST /auth/login` (botón **Authorize**).
+
+---
+
 # Integración con GestoPago / PuntoRed
 
 Proyecto Java Spring Boot 3.3.6 (Java 17) al que se le agregó el consumo del servicio externo:

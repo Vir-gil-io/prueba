@@ -1,0 +1,63 @@
+# Blueprint de Render: API Spring Boot (Docker) + PostgreSQL administrado.
+# MongoDB (catálogo GestoPago) no existe en Render: se usa MongoDB Atlas (MONGODB_URI).
+# Los secretos no se escriben aquí: Render los genera (generateValue) o los pide al crear el
+# Blueprint (sync: false). Guía paso a paso: docs/DESPLIEGUE_RENDER.md
+services:
+  - type: web
+    name: servicios-onboarding
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: feature/IntegracionClientes
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Liveness no depende de MongoDB: una caída de Atlas no reinicia la API de clientes.
+    healthCheckPath: /actuator/health/liveness
+    envVars:
+      # PostgreSQL: docker/entrypoint.sh convierte DATABASE_URL a URL JDBC.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: onboarding-db
+          property: connectionString
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: onboarding-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: onboarding-db
+          property: password
+      - key: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+        value: org.postgresql.Driver
+      - key: SPRING_JPA_DATABASE_PLATFORM
+        value: org.hibernate.dialect.PostgreSQLDialect
+      # Firma de los JWT: valor aleatorio generado por Render (256 bits).
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ONBOARDING_SALDO_INICIAL
+        value: "0.00"
+      # MongoDB Atlas (cadena mongodb+srv://...): se captura al crear el Blueprint.
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        value: gestopago
+      # Credenciales de GestoPago: se capturan al crear el Blueprint.
+      - key: GESTOPAGO_SERVICE_TOKEN
+        sync: false
+      - key: GESTOPAGO_ID_DISTRIBUIDOR
+        sync: false
+      - key: GESTOPAGO_CODIGO_DISPOSITIVO
+        sync: false
+      - key: GESTOPAGO_PASSWORD
+        sync: false
+
+databases:
+  - name: onboarding-db
+    databaseName: onboarding_clientes
+    user: onboarding_app
+    plan: free
+    region: ohio
+    postgresMajorVersion: "18"
+    # Sin acceso desde Internet: solo la API (red privada de Render) se conecta.
+    ipAllowList: []

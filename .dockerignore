@@ -1,0 +1,11 @@
+# Nada de credenciales ni artefactos locales dentro de la imagen
+.env
+.env.*
+.git
+.gradle
+.idea
+.vscode
+build
+out
+docs
+*.iml

@@ -1,0 +1,5 @@
+# Scripts que se ejecutan en Linux (Docker/Render): siempre con fin de línea LF
+*.sh   text eol=lf
+gradlew text eol=lf
+# Scripts de Windows
+*.bat  text eol=crlf
