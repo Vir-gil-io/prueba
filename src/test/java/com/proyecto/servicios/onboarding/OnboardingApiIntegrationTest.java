@@ -82,6 +82,9 @@ class OnboardingApiIntegrationTest {
 
     @BeforeEach
     void limpiarBase() {
+        jdbcTemplate.update("DELETE FROM bitacora_gestopago");
+        jdbcTemplate.update("DELETE FROM movimientos_cuenta");
+        jdbcTemplate.update("DELETE FROM pagos_servicio");
         jdbcTemplate.update("DELETE FROM usuarios");
         jdbcTemplate.update("DELETE FROM cuentas");
         jdbcTemplate.update("DELETE FROM domicilios");
@@ -407,8 +410,9 @@ class OnboardingApiIntegrationTest {
                 incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
             }
         }
-        assertThat(revisados).as("endpoints propios revisados").hasSize(15)
-                .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos");
+        assertThat(revisados).as("endpoints propios revisados").hasSize(18)
+                .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos",
+                        "PagoServicioController.pagar", "PagoServicioController.consultar", "PagoServicioController.verificar");
         assertThat(incumplimientos).isEmpty();
     }
 
