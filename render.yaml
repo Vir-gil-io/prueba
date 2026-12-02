@@ -8,7 +8,8 @@ services:
     runtime: docker
     plan: free
     region: ohio
-    branch: feature/IntegracionClientes
+    # Se despliega la rama principal: los cambios llegan a master por Pull Request, ya revisados.
+    branch: master
     autoDeployTrigger: commit
     dockerfilePath: ./Dockerfile
     dockerContext: .
