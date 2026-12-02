@@ -4,6 +4,7 @@
 | --- | --- |
 | Onboarding de clientes personas físicas (clientes, cuentas, usuarios, login JWT) | Documento técnico entregado por separado: diagrama entidad-relación, script de base de datos, despliegue en Render y evidencias de pruebas |
 | Integración con GestoPago / PuntoRed (catálogo de productos) | Este archivo, a continuación |
+| Pagos de servicios con GestoPago (`sendTx.do` / `confirmTx.do`) | Sección [Pagos de servicios](#pagos-de-servicios-con-gestopago) de este archivo; el análisis de riesgos y las evidencias se entregan por separado |
 
 Swagger UI: `http://localhost:8081/swagger-ui.html`. Los endpoints de clientes, cuentas, usuarios y personas requieren
 el JWT de `POST /auth/login` (botón **Authorize**).
@@ -12,8 +13,8 @@ el JWT de `POST /auth/login` (botón **Authorize**).
 
 - **Sin datos en la URL:** ningún endpoint usa `@PathVariable` ni `@RequestParam`. Todo llega en el cuerpo como DTO
   validado con `@Valid`; el identificador del recurso (`id`, `numeroCuenta`) también va en el cuerpo.
-- **Una consulta por recurso:** `POST /clientes/consulta`, `/cuentas/consulta`, `/usuarios/consulta` y
-  `/personas/consulta` reciben criterios opcionales y combinables (`{}` = todos) con paginación (`pagina`, `tamanio`).
+- **Una consulta por recurso:** `POST /clientes/consulta`, `/cuentas/consulta`, `/usuarios/consulta`,
+  `/personas/consulta` y `/pagos/consulta` reciben criterios opcionales y combinables (`{}` = todos) con paginación (`pagina`, `tamanio`).
 - **Respuesta uniforme:** éxito `{"codigo": 0, "mensaje": "...", "datos": ...}`; error `{"codigo": 1, "mensaje": "...",
   "tipo": "...", "errores": [{"campo", "mensaje"}], "ruta", "fecha"}`.
 - **Errores centralizados:** `controller/ManejadorGlobalExcepciones` (`@RestControllerAdvice`) tiene un
@@ -45,7 +46,7 @@ Se respetó la estructura existente del proyecto (paquete `com.proyecto.servicio
 | Capa | Clase / archivo | Responsabilidad |
 | --- | --- | --- |
 | Configuración | `config/GestoPagoProperties.java` | Propiedades `gestopago.auth.*` y `gestopago.service.*` enlazadas desde `application.properties`. |
-| Configuración | `config/GestoPagoProductClientConfiguration.java` | Interceptor de Feign que agrega el Bearer Token y la API Key **leyéndolos de configuración**. No está anotado como `@Configuration` para no afectar a otros clientes. |
+| Configuración | `config/GestoPagoServiceClientConfiguration.java` | Configuración de los clientes Feign de servicios (catálogo y ventas): agrega el Bearer Token y la API Key **leyéndolos de configuración**, desactiva los reintentos automáticos y el log de Feign. No está anotada como `@Configuration` para no afectar a otros clientes. |
 | Cliente | `client/GestoPagoProductFeignClient.java` | Cliente Feign con la URL base parametrizada y la ruta literal `/sistema/service/getProductList.do`, igual que el cliente de autenticación ya existente. |
 | Cliente | `client/GestoPagoProductClient.java`, `client/GestoPagoExceptionMapper.java` | Aísla a Feign del resto de la app, valida que el token exista y traduce errores a excepciones de dominio. |
 | Servicio | `service/GestoPagoProductService.java`, `service/Impl/GestoPagoProductServiceImpl.java` | Lee el catálogo desde MongoDB, sincroniza desde la API cuando se solicita o la caché está vacía y valida el código de negocio. |
@@ -178,3 +179,53 @@ pruebas del mapper documento ↔ DTO.
    para que `@EnableJpaRepositories` no intente escanearlo como repositorio relacional.
 8. La importación del CSV es idempotente y guarda los precios como `Decimal128` para conservar la
    precisión monetaria; al leerlos, Spring Data los convierte a `BigDecimal`.
+
+---
+
+# Pagos de servicios con GestoPago
+
+`POST /pagos` paga un servicio (tipoFront 2) o una recarga / producto canjeable (tipoFront 1) con cargo a una
+cuenta del cliente autenticado y envía la venta a `sendTx.do`. `POST /pagos/consulta` consulta los pagos propios
+y `POST /pagos/verificacion` concilia de inmediato un pago sin resultado.
+
+## Flujo
+
+1. **Idempotencia:** el cliente envía `claveIdempotencia` (un UUID). La misma clave con los mismos datos devuelve
+   el pago original (200) sin cobrar de nuevo; con otros datos responde 409.
+2. **Disponibilidad:** sin token o sin llave/vector de cifrado responde 503 antes de cobrar.
+3. **Validación contra el catálogo (MongoDB):** el producto debe existir y ser de un tipo pagable; en recargas el
+   monto debe ser igual al precio; en servicios la comisión es el precio del catálogo. El servidor calcula comisión
+   y total: el cliente no puede enviarlos (400 `CAMPO_NO_PERMITIDO`).
+4. **Cargo** en una transacción corta con la cuenta bloqueada (`SELECT ... FOR UPDATE`): titular, cliente activo,
+   cuenta ACTIVA, pago duplicado reciente, límite diario y saldo. El pago queda `PENDIENTE` con el total descontado.
+5. **Envío** a `sendTx.do` fuera de la transacción, cifrado con AES-256-CBC, **sin reintentos**.
+6. **Resultado** (con la fila del pago bloqueada): `APLICADO` (201); `RECHAZADO` con reintegro (422
+   `PAGO_RECHAZADO` o 502 `PAGO_NO_PROCESADO`); o `EN_VERIFICACION` (202) cuando no hay certeza.
+7. **Conciliación:** una tarea programada consulta `confirmTx.do` con los mismos parámetros, no antes de 62 s
+   después del envío y nunca después de 24 h. Si vence ese plazo sin resultado, el pago pasa a
+   `CONCILIACION_MANUAL` y el saldo sigue retenido.
+
+Un timeout **nunca** se interpreta como "no procesado": solo se reintegra cuando la conexión no se pudo abrir, el
+proveedor respondió HTTP 4xx o su código indica que la venta no se aplicó.
+
+| Capa | Clases |
+| --- | --- |
+| Controller | `controller/PagoServicioController` |
+| Servicios | `service/Impl/PagoServicioServiceImpl`, `service/Impl/ConciliacionPagoServiceImpl`, `service/pagos/*` (validador, registro del cargo, intérprete de códigos, procesador del resultado, tarea programada) |
+| Integración | `client/GestoPagoTransaccionFeignClient`, `client/GestoPagoTransaccionClient`, `client/CifradorGestoPago` |
+| Persistencia | `entity/pagos/*`, `repositorys/pagos/*`, migraciones `V5__pagos_servicio.sql` y `db/vendor/*/V6__indices_parciales_pagos.sql` |
+
+## Configuración
+
+| Propiedad | Variable de entorno | Descripción |
+| --- | --- | --- |
+| `gestopago.transaccion.clave-cifrado` | `GESTOPAGO_CLAVE_CIFRADO` | Llave AES-256 en Base64 (32 bytes) entregada por el proveedor. **Requerida.** |
+| `gestopago.transaccion.vector-cifrado` | `GESTOPAGO_VECTOR_CIFRADO` | Vector de inicialización en Base64 (16 bytes). **Requerido.** |
+| `gestopago.transaccion.unidad` | `GESTOPAGO_UNIDAD` | Unidad comercial reportada al proveedor (por defecto `ONBOARDING`). |
+| Timeouts de Feign `gestoPagoTransaccion` | `GESTOPAGO_TX_CONNECT_TIMEOUT_MS`, `GESTOPAGO_TX_READ_TIMEOUT_MS` | 5000 ms y 65000 ms (el proveedor puede tardar hasta 62 s). |
+| `pagos.monto-maximo` / `pagos.limite-diario` | `PAGOS_MONTO_MAXIMO`, `PAGOS_LIMITE_DIARIO` | 10000.00 por operación y 20000.00 por cuenta y día. |
+| `pagos.conciliacion.*` | `PAGOS_CONCILIACION_HABILITADA`, `PAGOS_CONCILIACION_INTERVALO_MS` | Tarea de conciliación (activa, cada 60 s). |
+
+El token Bearer es el mismo `GESTOPAGO_SERVICE_TOKEN` del catálogo. Ningún secreto se escribe en el código, en los
+logs ni en las respuestas; la bitácora `bitacora_gestopago` guarda la solicitud sin credenciales y la respuesta con el
+PIN enmascarado, como exige el proveedor.

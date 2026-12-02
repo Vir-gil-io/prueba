@@ -29,6 +29,9 @@ public class App implements CommandLineRunner {
 
 
     public static void main(String[] args) {
+        // HttpURLConnection (cliente HTTP de Feign) reenvía en silencio un POST si una conexión reutilizada
+        // se cierra sin respuesta. En una venta eso podría duplicar el cobro: se desactiva antes de usarla.
+        System.setProperty("sun.net.http.retryPost", "false");
         SpringApplication.run(App.class, args);
     }
 

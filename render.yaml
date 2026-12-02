@@ -52,6 +52,12 @@ services:
         sync: false
       - key: GESTOPAGO_PASSWORD
         sync: false
+      # Pagos de servicios (sendTx/confirmTx): llave AES-256 y vector en Base64 entregados por el proveedor.
+      # Sin ellos POST /pagos responde 503 sin cobrar. En un Blueprint ya creado se agregan en Environment.
+      - key: GESTOPAGO_CLAVE_CIFRADO
+        sync: false
+      - key: GESTOPAGO_VECTOR_CIFRADO
+        sync: false
 
 databases:
   - name: onboarding-db

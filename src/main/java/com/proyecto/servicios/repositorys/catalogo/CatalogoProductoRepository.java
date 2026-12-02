@@ -4,6 +4,8 @@ import com.proyecto.servicios.entity.gestopago.CatalogoProducto;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 /**
  * Repositorio de la caché MongoDB del catálogo de productos.
  *
@@ -12,4 +14,7 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface CatalogoProductoRepository extends MongoRepository<CatalogoProducto, String> {
+
+    /** Producto del catálogo por la pareja servicio/producto que exige sendTx. */
+    Optional<CatalogoProducto> findFirstByIdServicioAndIdProducto(Integer idServicio, Integer idProducto);
 }

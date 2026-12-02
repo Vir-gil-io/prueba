@@ -1,6 +1,6 @@
 package com.proyecto.servicios.client;
 
-import com.proyecto.servicios.config.GestoPagoProductClientConfiguration;
+import com.proyecto.servicios.config.GestoPagoServiceClientConfiguration;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @FeignClient(
         name = "gestoPagoProduct",
         url = "${gestopago.service.url}",
-        configuration = GestoPagoProductClientConfiguration.class
+        configuration = GestoPagoServiceClientConfiguration.class
 )
 public interface GestoPagoProductFeignClient {
 

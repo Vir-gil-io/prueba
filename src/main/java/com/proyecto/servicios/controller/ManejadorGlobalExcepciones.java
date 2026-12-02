@@ -16,6 +16,9 @@ import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.service.exception.OnboardingException;
+import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
+import com.proyecto.servicios.service.exception.PagoNoProcesadoException;
+import com.proyecto.servicios.service.exception.PagosNoDisponiblesException;
 import com.proyecto.servicios.service.exception.RecursoNoEncontradoException;
 import com.proyecto.servicios.service.exception.ReglaNegocioException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
@@ -23,6 +26,7 @@ import com.proyecto.servicios.service.exception.ValidacionException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -68,7 +72,11 @@ public class ManejadorGlobalExcepciones {
             new String[]{"uq_usuarios_correo", "CORREO_DUPLICADO", "El correo electrónico ya está registrado"},
             new String[]{"uq_usuarios_cliente", "USUARIO_YA_REGISTRADO", "El cliente ya tiene un usuario de acceso"},
             new String[]{"uq_cuentas_numero_cuenta", "NUMERO_CUENTA_DUPLICADO",
-                    "No fue posible asignar un número de cuenta; intente de nuevo"});
+                    "No fue posible asignar un número de cuenta; intente de nuevo"},
+            new String[]{"uq_pagos_servicio_idempotencia", "CLAVE_IDEMPOTENCIA_REUTILIZADA",
+                    "La clave de idempotencia ya se usó para otro pago"},
+            new String[]{"uq_pagos_servicio_upc", "CONFLICTO_DATOS",
+                    "No fue posible registrar el pago; intente de nuevo con una clave de idempotencia nueva"});
 
     private static final Comparator<ErrorCampo> ORDEN_ERRORES = Comparator
             .comparing(ErrorCampo::campo, Comparator.nullsFirst(Comparator.<String>naturalOrder()))
@@ -105,6 +113,13 @@ public class ManejadorGlobalExcepciones {
     @ExceptionHandler(UsuarioInactivoException.class)
     public ResponseEntity<ErrorResponse> usuarioInactivo(UsuarioInactivoException e, HttpServletRequest request) {
         return negocio(HttpStatus.FORBIDDEN, e, request);
+    }
+
+    /** Autenticado, pero sin permiso sobre el recurso (p. ej. pagar con la cuenta de otro cliente). */
+    @ExceptionHandler(OperacionNoAutorizadaException.class)
+    public ResponseEntity<ErrorResponse> operacionNoAutorizada(OperacionNoAutorizadaException e, HttpServletRequest request) {
+        log.warn("{} {} -> 403 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 
     @ExceptionHandler(DemasiadosIntentosException.class)
@@ -207,6 +222,14 @@ public class ManejadorGlobalExcepciones {
                 "La operación entra en conflicto con datos existentes", List.of(), request));
     }
 
+    /** Otra operación mantiene bloqueada la misma cuenta o el mismo pago más tiempo del permitido. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> bloqueoOcupado(PessimisticLockingFailureException e, HttpServletRequest request) {
+        log.warn("Bloqueo no obtenido en {}: {}", request.getRequestURI(), e.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error("CONFLICTO_CONCURRENCIA",
+                "La cuenta está procesando otra operación; intente de nuevo en unos segundos", List.of(), request));
+    }
+
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> concurrencia(ObjectOptimisticLockingFailureException e, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error("CONFLICTO_CONCURRENCIA",
@@ -220,6 +243,21 @@ public class ManejadorGlobalExcepciones {
         log.error("No fue posible consultar la caché MongoDB: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error("CATALOGO_NO_DISPONIBLE",
                 "No fue posible consultar la caché de productos; intente más tarde", List.of(), request));
+    }
+
+    /** Pago con resultado definitivo de "no aplicado" por una falla técnica: el monto ya se reintegró. */
+    @ExceptionHandler(PagoNoProcesadoException.class)
+    public ResponseEntity<ErrorResponse> pagoNoProcesado(PagoNoProcesadoException e, HttpServletRequest request) {
+        log.warn("{} {} -> 502 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** La integración de pagos no está configurada: se responde antes de cobrar. */
+    @ExceptionHandler(PagosNoDisponiblesException.class)
+    public ResponseEntity<ErrorResponse> pagosNoDisponibles(PagosNoDisponiblesException e, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "300")
+                .body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 
     @ExceptionHandler(GestoPagoTimeoutException.class)

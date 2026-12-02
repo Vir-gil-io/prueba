@@ -9,7 +9,10 @@ import feign.FeignException;
 import feign.RetryableException;
 import org.springframework.stereotype.Component;
 
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
 import java.util.concurrent.TimeoutException;
 
@@ -53,6 +56,37 @@ public class GestoPagoExceptionMapper {
                     "Respuesta no exitosa del servicio externo (HTTP " + status + ")", exception);
         }
         return new GestoPagoCommunicationException("Error de comunicación con el servicio externo", exception);
+    }
+
+    /**
+     * {@code true} solo cuando hay certeza de que el proveedor NO ejecutó la solicitud:
+     * <ul>
+     *     <li>no se pudo abrir la conexión (rechazada, host desconocido o sin ruta): nada se envió;</li>
+     *     <li>el proveedor respondió HTTP 4xx (p. ej. 403 por token expirado): la rechazó antes de procesarla.</li>
+     * </ul>
+     * Un timeout de lectura, una conexión cortada o un HTTP 5xx NO dan certeza: la venta pudo aplicarse.
+     */
+    public boolean solicitudNoProcesada(Exception exception) {
+        if (exception instanceof FeignException feignException
+                && feignException.status() >= 400 && feignException.status() < 500) {
+            return true;
+        }
+        Throwable actual = exception;
+        while (actual != null) {
+            if (actual instanceof ConnectException
+                    || actual instanceof UnknownHostException
+                    || actual instanceof NoRouteToHostException) {
+                return true;
+            }
+            actual = actual.getCause() == actual ? null : actual.getCause();
+        }
+        return false;
+    }
+
+    /** Código HTTP de la respuesta de error, si el proveedor llegó a responder. */
+    public Integer statusHttp(Exception exception) {
+        return exception instanceof FeignException feignException && feignException.status() > 0
+                ? feignException.status() : null;
     }
 
     private boolean isTimeout(Throwable cause) {
