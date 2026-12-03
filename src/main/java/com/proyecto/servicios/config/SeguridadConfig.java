@@ -7,6 +7,7 @@ import com.proyecto.servicios.service.UsuarioService;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -103,8 +104,11 @@ public class SeguridadConfig {
         if (!origenes.isEmpty()) {
             CorsConfiguration configuracion = new CorsConfiguration();
             configuracion.setAllowedOrigins(origenes);
-            configuracion.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "OPTIONS"));
+            // Todos los métodos que usa la API (DELETE /personas incluido); sin él el navegador bloquea la llamada.
+            configuracion.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
             configuracion.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+            // Cabeceras que el front necesita leer: cuándo reintentar (429/503) y el motivo de un 401.
+            configuracion.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.WWW_AUTHENTICATE));
             configuracion.setAllowCredentials(false);
             configuracion.setMaxAge(Duration.ofHours(1));
             source.registerCorsConfiguration("/**", configuracion);

@@ -140,6 +140,18 @@ class PagoServicioServiceImplTest {
     }
 
     @Test
+    void unaFallaInesperadaDespuesDelCargoDejaElPagoPendienteParaConciliar() {
+        prepararEnvio(DatosPago.sinConfirmar());
+        when(transaccionClient.enviar(any())).thenThrow(new IllegalStateException("falla inesperada"));
+
+        ResultadoPago resultado = service.pagar(solicitud, DatosPago.usuario(CLIENTE));
+
+        assertThat(resultado.pago().estatus()).isEqualTo(EstatusPago.PENDIENTE);
+        assertThat(resultado.mensaje()).contains("verificación");
+        verifyNoInteractions(procesador);
+    }
+
+    @Test
     void laMismaClaveConLosMismosDatosDevuelveElPagoOriginalSinCobrar() {
         pago.aplicar("100074211", 1L, null, null, null, DatosPago.ahora());
         when(pagoRepository.findByClienteIdAndClaveIdempotencia(CLIENTE, CLAVE)).thenReturn(Optional.of(pago));

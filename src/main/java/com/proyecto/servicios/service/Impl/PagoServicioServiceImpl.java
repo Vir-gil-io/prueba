@@ -28,7 +28,6 @@ import com.proyecto.servicios.service.pagos.RegistroPagoServicio;
 import com.proyecto.servicios.service.pagos.RegistroPagoServicio.RegistroCargo;
 import com.proyecto.servicios.service.pagos.ValidadorPagoServicio;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -115,14 +114,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         PagoServicio pago = registro.pago();
         log.info("Pago {} registrado: cliente={} total={} upc={}", pago.getId(), usuario.clienteId(),
                 pago.getTotal(), pago.getUpc());
-        ResultadoTransaccionGestoPago resultado = transaccionClient.enviar(pagoMapper.toSolicitudGestoPago(pago));
         PagoServicio resuelto;
         try {
+            ResultadoTransaccionGestoPago resultado = transaccionClient.enviar(pagoMapper.toSolicitudGestoPago(pago));
             resuelto = procesador.procesar(pago.getId(), OperacionGestoPago.SEND_TX, resultado);
-        } catch (DataAccessException e) {
-            // No se pudo guardar la respuesta: el pago queda PENDIENTE y la conciliación lo resuelve con
-            // confirmTx. Nunca se reintenta sendTx.
-            log.error("Pago {}: no fue posible registrar la respuesta de sendTx ({}); queda para conciliación",
+        } catch (RuntimeException e) {
+            // El cargo ya está hecho: cualquier falla inesperada al enviar o al guardar la respuesta deja el
+            // pago PENDIENTE (202) y la conciliación lo resuelve con confirmTx. Nunca se reintenta sendTx.
+            log.error("Pago {}: falla al enviar o registrar sendTx ({}); queda para conciliación",
                     pago.getId(), e.getClass().getSimpleName());
             resuelto = pago;
         }

@@ -47,7 +47,8 @@ public class ConfigDB {
             config.setPassword(env.getProperty("spring.datasource.password"));
             config.setUsername(env.getProperty("spring.datasource.username"));
             config.setMaximumPoolSize(10);
-            config.setMaxLifetime(18800);
+            // 30 min: Hikari ignora valores menores a 30 s (el anterior, 18800 ms, se descartaba con un aviso).
+            config.setMaxLifetime(1_800_000);
             config.setConnectionTimeout(5000);
             config.setValidationTimeout(5000);
             config.setMinimumIdle(2);
