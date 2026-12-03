@@ -12,6 +12,7 @@ import com.proyecto.servicios.model.onboarding.CrearCuentaRequest;
 import com.proyecto.servicios.model.onboarding.CuentaResponse;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.CuentaService;
 import com.proyecto.servicios.service.GeneradorNumeroCuenta;
 import com.proyecto.servicios.service.exception.ClienteInactivoException;
@@ -90,11 +91,12 @@ public class CuentaServiceImpl implements CuentaService {
 
     @Override
     @Transactional(readOnly = true)
-    public PaginaResponse<CuentaResponse> consultar(ConsultaCuentasRequest consulta) {
+    public PaginaResponse<CuentaResponse> consultar(ConsultaCuentasRequest consulta, UsuarioAutenticado solicitante) {
         Specification<Cuenta> criterios = Specification
                 .<Cuenta>where(igual("numeroCuenta", consulta.numeroCuenta()))
                 .and(cuentaDeCliente(consulta.clienteId()))
-                .and(cuentaConEstatus(consulta.estatus()));
+                .and(cuentaConEstatus(consulta.estatus()))
+                .and(cuentaDeCliente(solicitante.clienteVisible()));
         return PaginaResponse.de(
                 cuentaRepository.findAll(criterios, consulta.paginacion(Sort.by("id"))),
                 cuentaMapper::toResponse);

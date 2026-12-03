@@ -1,8 +1,11 @@
 package com.proyecto.servicios.repositorys.onboarding;
 
 import com.proyecto.servicios.entity.onboarding.Usuario;
+import com.proyecto.servicios.enums.Rol;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -18,5 +21,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer>, JpaS
 
     boolean existsByCorreo(String correo);
 
-    boolean existsByCorreoAndCliente_IdNot(String correo, Integer clienteId);
+    /** ¿Otro usuario (de otro cliente o un ejecutivo, que no tiene cliente) ya usa el correo? */
+    @Query("select count(u) > 0 from Usuario u where u.correo = :correo and (u.cliente is null or u.cliente.id <> :clienteId)")
+    boolean correoUsadoPorOtro(@Param("correo") String correo, @Param("clienteId") Integer clienteId);
+
+    boolean existsByRol(Rol rol);
 }

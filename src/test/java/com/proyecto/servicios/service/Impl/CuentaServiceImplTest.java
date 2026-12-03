@@ -12,7 +12,9 @@ import com.proyecto.servicios.mapper.CuentaMapper;
 import com.proyecto.servicios.model.onboarding.ActualizacionCuentaRequest;
 import com.proyecto.servicios.model.onboarding.CrearCuentaRequest;
 import com.proyecto.servicios.model.onboarding.CuentaResponse;
+import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.onboarding.DatosPrueba;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
 import com.proyecto.servicios.service.GeneradorNumeroCuenta;
@@ -110,7 +112,8 @@ class CuentaServiceImplTest {
         Cuenta cuenta = DatosPrueba.cuenta(DatosPrueba.cliente(1), EstatusCuenta.ACTIVA, "150.00");
         when(cuentaRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(cuenta)));
 
-        var resultado = service.consultar(new ConsultaCuentasRequest("1234567897", null, null, 1, 10));
+        var resultado = service.consultar(new ConsultaCuentasRequest("1234567897", null, null, 1, 10),
+                new UsuarioAutenticado(1, null, "ejecutivo@banco.test", Rol.EJECUTIVO));
 
         ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
         verify(cuentaRepository).findAll(any(Specification.class), paginacion.capture());

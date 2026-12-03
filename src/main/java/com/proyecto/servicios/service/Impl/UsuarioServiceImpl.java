@@ -97,11 +97,12 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional(readOnly = true)
-    public PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta) {
+    public PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta, UsuarioAutenticado solicitante) {
         Specification<Usuario> criterios = Specification
                 .<Usuario>where(igual("correo", NormalizadorTexto.correo(consulta.correo())))
                 .and(igual("activo", consulta.activo()))
-                .and(usuarioDeCliente(consulta.clienteId()));
+                .and(usuarioDeCliente(consulta.clienteId()))
+                .and(usuarioDeCliente(solicitante.clienteVisible()));
         return PaginaResponse.de(
                 usuarioRepository.findAll(criterios, consulta.paginacion(Sort.by("id"))),
                 usuarioMapper::toResponse);
@@ -125,7 +126,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     public boolean correoEnUso(String correo, Integer clienteIdExcluido) {
         return clienteIdExcluido == null
                 ? usuarioRepository.existsByCorreo(correo)
-                : usuarioRepository.existsByCorreoAndCliente_IdNot(correo, clienteIdExcluido);
+                : usuarioRepository.correoUsadoPorOtro(correo, clienteIdExcluido);
     }
 
     @Override
@@ -136,6 +137,6 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (!usuario.isActivo()) {
             throw new UsuarioInactivoException();
         }
-        return new UsuarioAutenticado(usuario.getId(), usuario.getCliente().getId(), usuario.getCorreo());
+        return new UsuarioAutenticado(usuario.getId(), usuario.getClienteId(), usuario.getCorreo(), usuario.getRol());
     }
 }

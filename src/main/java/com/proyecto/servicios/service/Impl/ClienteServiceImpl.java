@@ -12,6 +12,7 @@ import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.ClienteService;
 import com.proyecto.servicios.service.CuentaService;
 import com.proyecto.servicios.service.UsuarioService;
@@ -20,6 +21,7 @@ import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.ClienteYaRegistradoException;
 import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
 import com.proyecto.servicios.service.exception.CurpDuplicadaException;
+import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.service.exception.RfcDuplicadoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import com.proyecto.servicios.tools.NormalizadorTexto;
@@ -92,7 +94,7 @@ public class ClienteServiceImpl implements ClienteService {
      */
     @Override
     @Transactional(readOnly = true)
-    public PaginaResponse<ClienteResponse> consultar(ConsultaClientesRequest consulta) {
+    public PaginaResponse<ClienteResponse> consultar(ConsultaClientesRequest consulta, UsuarioAutenticado solicitante) {
         LocalDate fechaDesde = consulta.fechaDesde();
         LocalDate fechaHasta = consulta.fechaHasta();
         if (fechaDesde != null && fechaHasta != null && fechaDesde.isAfter(fechaHasta)) {
@@ -113,7 +115,8 @@ public class ClienteServiceImpl implements ClienteService {
                 .and(igual("apellidoMaterno", NormalizadorTexto.nombre(consulta.apellidoMaterno())))
                 .and(clienteConEstado(consulta.activo()))
                 .and(registradoDesde(desde))
-                .and(registradoAntesDe(hasta));
+                .and(registradoAntesDe(hasta))
+                .and(igual("id", solicitante.clienteVisible()));
 
         return PaginaResponse.de(
                 clienteRepository.findAll(criterios, consulta.paginacion(Sort.by("id"))),
@@ -122,9 +125,17 @@ public class ClienteServiceImpl implements ClienteService {
 
     @Override
     @Transactional
-    public ClienteResponse actualizar(ActualizacionClienteRequest request) {
+    public ClienteResponse actualizar(ActualizacionClienteRequest request, UsuarioAutenticado solicitante) {
         if (request.estaVacia()) {
             throw new ValidacionException("Debe enviar al menos un campo a modificar además del id");
+        }
+        if (!solicitante.esEjecutivo()) {
+            if (!request.id().equals(solicitante.clienteId())) {
+                throw new OperacionNoAutorizadaException("Solo puede modificar sus propios datos");
+            }
+            if (request.activo() != null) {
+                throw new OperacionNoAutorizadaException("Solo un ejecutivo puede dar de baja o reactivar a un cliente");
+            }
         }
         Cliente cliente = clienteRepository.findById(request.id())
                 .orElseThrow(() -> new ClienteNoEncontradoException("id " + request.id()));

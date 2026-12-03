@@ -18,8 +18,11 @@ public interface UsuarioService {
     /** Crea el usuario de un cliente que todavía no tiene uno. */
     UsuarioResponse agregar(AgregarUsuarioRequest request);
 
-    /** Consulta única de usuarios: correo, estado y cliente, combinables. */
-    PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta);
+    /**
+     * Consulta única de usuarios: correo, estado y cliente, combinables. Un cliente solo ve su propio
+     * usuario; un ejecutivo ve todos.
+     */
+    PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta, UsuarioAutenticado solicitante);
 
     /** Replica en el usuario el correo y el estado del cliente (baja lógica = usuario inactivo). */
     void sincronizarConCliente(Cliente cliente);

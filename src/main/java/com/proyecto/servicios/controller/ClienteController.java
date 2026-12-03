@@ -13,6 +13,9 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Clientes personas físicas. Toda la información llega en el cuerpo como DTO validado con
  * {@code @Valid}; los errores los responde {@link ManejadorGlobalExcepciones}.
  */
-@Tag(name = "Clientes", description = "Registro, consulta, actualización parcial y baja lógica de clientes")
+@Tag(name = "Clientes", description = "Registro, consulta, actualización parcial y baja lógica de clientes. Un CLIENTE solo ve y modifica sus propios datos; un EJECUTIVO administra a todos y es el único que da de baja o reactiva")
 @RestController
 @RequestMapping(value = "/clientes", produces = MediaType.APPLICATION_JSON_VALUE)
 public class ClienteController {
@@ -60,8 +63,9 @@ public class ClienteController {
                     value = "{\"fechaDesde\": \"2026-12-01\", \"fechaHasta\": \"2026-12-31\", \"pagina\": 0, \"tamanio\": 20}")}))
     @PostMapping(value = "/consulta", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RespuestaApi<PaginaResponse<ClienteResponse>>> consultar(
-            @Valid @RequestBody ConsultaClientesRequest consulta) {
-        return ResponseEntity.ok(RespuestaApi.consulta(clienteService.consultar(consulta)));
+            @Valid @RequestBody ConsultaClientesRequest consulta,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok(RespuestaApi.consulta(clienteService.consultar(consulta, usuario)));
     }
 
     @Operation(operationId = "actualizarCliente", summary = "Actualizar parcialmente un cliente",
@@ -69,7 +73,8 @@ public class ClienteController {
                     + "modifican, y los campos que asigna el servidor (fechas, versión) se rechazan. activo=false aplica "
                     + "la baja lógica: inactiva al usuario y las cuentas activas. activo=true reactiva al cliente.")
     @PatchMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<RespuestaApi<ClienteResponse>> actualizar(@Valid @RequestBody ActualizacionClienteRequest request) {
-        return ResponseEntity.ok(RespuestaApi.exito("Cliente actualizado", clienteService.actualizar(request)));
+    public ResponseEntity<RespuestaApi<ClienteResponse>> actualizar(@Valid @RequestBody ActualizacionClienteRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok(RespuestaApi.exito("Cliente actualizado", clienteService.actualizar(request, usuario)));
     }
 }

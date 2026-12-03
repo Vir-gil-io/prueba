@@ -10,7 +10,10 @@ import com.proyecto.servicios.model.onboarding.ConsultaClientesRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.enums.EstatusCuenta;
+import com.proyecto.servicios.enums.Rol;
+import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.onboarding.DatosPrueba;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.service.CuentaService;
 import com.proyecto.servicios.service.UsuarioService;
@@ -43,6 +46,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,6 +59,10 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ClienteServiceImplTest {
+
+    private static final UsuarioAutenticado EJECUTIVO =
+            new UsuarioAutenticado(1, null, "ejecutivo@banco.test", Rol.EJECUTIVO);
+
 
     private static final Instant AHORA = Instant.parse("2026-12-01T18:00:00Z");
     private static final BigDecimal SALDO_INICIAL = new BigDecimal("0.00");
@@ -79,7 +87,7 @@ class ClienteServiceImplTest {
         when(clienteRepository.buscarIdPorCurp(DatosPrueba.CURP)).thenReturn(Optional.empty());
         when(clienteRepository.buscarIdPorRfc(DatosPrueba.RFC)).thenReturn(Optional.empty());
         CuentaResponse cuenta = new CuentaResponse(10L, "1234567897", 1, SALDO_INICIAL, EstatusCuenta.ACTIVA, null, null);
-        UsuarioResponse usuario = new UsuarioResponse(20, 1, DatosPrueba.CORREO, true, null, null, null);
+        UsuarioResponse usuario = new UsuarioResponse(20, 1, Rol.CLIENTE, DatosPrueba.CORREO, true, null, null, null);
         when(cuentaService.abrirCuenta(any(Cliente.class), eq(SALDO_INICIAL))).thenReturn(cuenta);
         when(usuarioService.crearParaCliente(any(Cliente.class), eq(DatosPrueba.PASSWORD))).thenReturn(usuario);
 
@@ -159,7 +167,7 @@ class ClienteServiceImplTest {
         when(clienteRepository.findById(99)).thenReturn(Optional.empty());
         var cambio = new ActualizacionClienteRequest(99, null, null, null, null, false, null);
 
-        assertThatThrownBy(() -> service.actualizar(cambio))
+        assertThatThrownBy(() -> service.actualizar(cambio, EJECUTIVO))
                 .isInstanceOf(ClienteNoEncontradoException.class)
                 .hasMessageContaining("id 99");
     }
@@ -169,7 +177,7 @@ class ClienteServiceImplTest {
         when(clienteRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(DatosPrueba.cliente(1))));
 
-        var resultado = service.consultar(consulta(null, null, null, null));
+        var resultado = service.consultar(consulta(null, null, null, null), EJECUTIVO);
 
         ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
         verify(clienteRepository).findAll(any(Specification.class), paginacion.capture());
@@ -183,7 +191,7 @@ class ClienteServiceImplTest {
     void consultarRespetaLaPaginacionSolicitada() {
         when(clienteRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
-        service.consultar(consulta(null, null, 2, 5));
+        service.consultar(consulta(null, null, 2, 5), EJECUTIVO);
 
         ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
         verify(clienteRepository).findAll(any(Specification.class), paginacion.capture());
@@ -195,7 +203,7 @@ class ClienteServiceImplTest {
     void consultarRechazaRangoDeFechasInvertido() {
         var invertido = consulta(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1), null, null);
 
-        assertThatThrownBy(() -> service.consultar(invertido)).isInstanceOf(ValidacionException.class);
+        assertThatThrownBy(() -> service.consultar(invertido, EJECUTIVO)).isInstanceOf(ValidacionException.class);
         verify(clienteRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 
@@ -204,10 +212,26 @@ class ClienteServiceImplTest {
     }
 
     @Test
+    void unClienteSoloPuedeModificarSusPropiosDatosYNoDarseDeBaja() {
+        UsuarioAutenticado cliente = new UsuarioAutenticado(20, 1, DatosPrueba.CORREO, Rol.CLIENTE);
+        ActualizacionClienteRequest ajeno = new ActualizacionClienteRequest(2, null,
+                new ActualizacionClienteRequest.Contacto(null, "5511112222", null), null, null, null, null);
+        ActualizacionClienteRequest baja = new ActualizacionClienteRequest(1, null, null, null, null, false, null);
+
+        assertThatThrownBy(() -> service.actualizar(ajeno, cliente))
+                .isInstanceOf(OperacionNoAutorizadaException.class)
+                .hasMessage("Solo puede modificar sus propios datos");
+        assertThatThrownBy(() -> service.actualizar(baja, cliente))
+                .isInstanceOf(OperacionNoAutorizadaException.class)
+                .hasMessageContaining("Solo un ejecutivo");
+        verifyNoInteractions(clienteRepository);
+    }
+
+    @Test
     void actualizarSinCambiosEsErrorDeValidacion() {
         ActualizacionClienteRequest vacia = new ActualizacionClienteRequest(1, null, null, null, null, null, null);
 
-        assertThatThrownBy(() -> service.actualizar(vacia)).isInstanceOf(ValidacionException.class);
+        assertThatThrownBy(() -> service.actualizar(vacia, EJECUTIVO)).isInstanceOf(ValidacionException.class);
     }
 
     @Test
@@ -215,7 +239,7 @@ class ClienteServiceImplTest {
         Cliente cliente = DatosPrueba.cliente(1);
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
 
-        var respuesta = service.actualizar(new ActualizacionClienteRequest(1, null, null, null, null, false, null));
+        var respuesta = service.actualizar(new ActualizacionClienteRequest(1, null, null, null, null, false, null), EJECUTIVO);
 
         assertThat(cliente.isActivo()).isFalse();
         assertThat(cliente.getFechaBaja()).isEqualTo(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC));
@@ -230,7 +254,7 @@ class ClienteServiceImplTest {
         cliente.darDeBaja(OffsetDateTime.now());
         when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
 
-        service.actualizar(new ActualizacionClienteRequest(1, null, null, null, null, true, null));
+        service.actualizar(new ActualizacionClienteRequest(1, null, null, null, null, true, null), EJECUTIVO);
 
         assertThat(cliente.isActivo()).isTrue();
         assertThat(cliente.getFechaBaja()).isNull();
@@ -246,7 +270,7 @@ class ClienteServiceImplTest {
         var cambio = new ActualizacionClienteRequest(1, null, null, null,
                 new ActualizacionClienteRequest.InformacionLaboral("Contador", null, null), null, null);
 
-        assertThatThrownBy(() -> service.actualizar(cambio)).isInstanceOf(ClienteInactivoException.class);
+        assertThatThrownBy(() -> service.actualizar(cambio, EJECUTIVO)).isInstanceOf(ClienteInactivoException.class);
     }
 
     @Test
@@ -257,7 +281,7 @@ class ClienteServiceImplTest {
         var cambio = new ActualizacionClienteRequest(1, null,
                 new ActualizacionClienteRequest.Contacto("Otro@Correo.com", null, null), null, null, null, null);
 
-        assertThatThrownBy(() -> service.actualizar(cambio)).isInstanceOf(CorreoDuplicadoException.class);
+        assertThatThrownBy(() -> service.actualizar(cambio, EJECUTIVO)).isInstanceOf(CorreoDuplicadoException.class);
         assertThat(cliente.getCorreo()).isEqualTo(DatosPrueba.CORREO);
     }
 
@@ -274,7 +298,7 @@ class ClienteServiceImplTest {
                 new ActualizacionClienteRequest.Domicilio(null, null, null, null, null, null, "06600", null),
                 null, null, null);
 
-        service.actualizar(cambio);
+        service.actualizar(cambio, EJECUTIVO);
 
         assertThat(cliente.getSegundoNombre()).isNull();
         assertThat(cliente.getCorreo()).isEqualTo("nuevo@correo.com");

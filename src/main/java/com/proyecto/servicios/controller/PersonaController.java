@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * rutas por verbo (/personasActualiza, /personasElimina), no validaba y respondía 200 aunque la
  * persona no existiera.
  */
-@Tag(name = "Personas", description = "Alta, consulta, actualización y eliminación de personas")
+@Tag(name = "Personas", description = "Alta, consulta, actualización y eliminación de personas (solo EJECUTIVO)")
 @RestController
 @RequestMapping(value = "/personas", produces = MediaType.APPLICATION_JSON_VALUE)
 public class PersonaController {

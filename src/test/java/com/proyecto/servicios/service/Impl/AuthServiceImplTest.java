@@ -43,7 +43,7 @@ class AuthServiceImplTest {
             new SeguridadProperties.Jwt(SECRETO, Duration.ofMinutes(60), "pruebas"),
             new SeguridadProperties.Login(3, Duration.ofMinutes(15)),
             new SeguridadProperties.Cors(List.of()),
-            4);
+            4, new SeguridadProperties.EjecutivoInicial("", ""));
 
     @Mock
     private UsuarioRepository usuarioRepository;

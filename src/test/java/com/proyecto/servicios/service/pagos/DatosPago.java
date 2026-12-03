@@ -9,6 +9,7 @@ import com.proyecto.servicios.entity.pagos.PagoServicio;
 import com.proyecto.servicios.enums.EstatusCuenta;
 import com.proyecto.servicios.enums.EstatusPago;
 import com.proyecto.servicios.enums.ResultadoInvocacion;
+import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.model.gestopago.MensajeTransaccionResponse;
 import com.proyecto.servicios.model.gestopago.TransaccionResponse;
 import com.proyecto.servicios.model.pagos.PagoServicioRequest;
@@ -44,7 +45,7 @@ public final class DatosPago {
     }
 
     public static UsuarioAutenticado usuario(Integer clienteId) {
-        return new UsuarioAutenticado(20, clienteId, DatosPrueba.CORREO);
+        return new UsuarioAutenticado(20, clienteId, DatosPrueba.CORREO, Rol.CLIENTE);
     }
 
     public static Cuenta cuenta(Integer clienteId, String saldo) {

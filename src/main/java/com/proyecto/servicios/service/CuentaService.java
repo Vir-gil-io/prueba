@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service;
 
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.ActualizacionCuentaRequest;
@@ -14,11 +15,14 @@ public interface CuentaService {
     /** Abre una cuenta ACTIVA con número único para un cliente activo (uso interno del registro). */
     CuentaResponse abrirCuenta(Cliente cliente, BigDecimal saldoInicial);
 
-    /** Crea una cuenta adicional asociada a un cliente. */
+    /** Crea una cuenta adicional asociada a un cliente (solo un ejecutivo, ver {@code SeguridadConfig}). */
     CuentaResponse crear(CrearCuentaRequest request);
 
-    /** Consulta única de cuentas: número de cuenta, cliente y estatus, combinables. Incluye el saldo. */
-    PaginaResponse<CuentaResponse> consultar(ConsultaCuentasRequest consulta);
+    /**
+     * Consulta única de cuentas: número de cuenta, cliente y estatus, combinables. Incluye el saldo.
+     * Un cliente solo ve sus propias cuentas; un ejecutivo ve todas.
+     */
+    PaginaResponse<CuentaResponse> consultar(ConsultaCuentasRequest consulta, UsuarioAutenticado solicitante);
 
     /** Cambia el estatus de la cuenta {@code request.numeroCuenta()} respetando las reglas de negocio. */
     CuentaResponse actualizar(ActualizacionCuentaRequest request);

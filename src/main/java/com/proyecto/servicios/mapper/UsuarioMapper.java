@@ -11,7 +11,8 @@ public class UsuarioMapper {
     public UsuarioResponse toResponse(Usuario usuario) {
         return new UsuarioResponse(
                 usuario.getId(),
-                usuario.getCliente().getId(),
+                usuario.getClienteId(),
+                usuario.getRol(),
                 usuario.getCorreo(),
                 usuario.isActivo(),
                 usuario.getFechaCreacion(),
