@@ -39,6 +39,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -57,7 +58,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "seguridad.jwt.secreto=clave-de-pruebas-de-integracion-32-bytes",
         "seguridad.bcrypt-costo=4",
         "seguridad.login.max-intentos=3",
-        "onboarding.saldo-inicial=0.00"
+        "onboarding.saldo-inicial=0.00",
+        "seguridad.cors.origenes-permitidos=https://front.ejemplo.test"
 })
 class OnboardingApiIntegrationTest {
 
@@ -377,6 +379,25 @@ class OnboardingApiIntegrationTest {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
         mvc.perform(get("/ruta/que/no/existe")).andExpect(status().isUnauthorized());
+    }
+
+    /** Un front web en otro origen necesita el preflight de CORS para todos los métodos, DELETE incluido. */
+    @Test
+    void corsPermiteAlFrontConfiguradoTodosLosMetodosYNadaAOtrosOrigenes() throws Exception {
+        mvc.perform(options("/personas")
+                        .header(HttpHeaders.ORIGIN, "https://front.ejemplo.test")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://front.ejemplo.test"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, containsString("DELETE")));
+        mvc.perform(post("/auth/login").header(HttpHeaders.ORIGIN, "https://front.ejemplo.test")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, containsString(HttpHeaders.RETRY_AFTER)));
+        mvc.perform(options("/personas")
+                        .header(HttpHeaders.ORIGIN, "https://otro-sitio.test")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE"))
+                .andExpect(status().isForbidden());
     }
 
     /**
