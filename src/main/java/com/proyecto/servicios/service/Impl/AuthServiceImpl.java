@@ -1,13 +1,13 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.proyecto.servicios.entity.onboarding.Usuario;
-import com.proyecto.servicios.mapper.UsuarioMapper;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.security.ControlIntentosLogin;
-import com.proyecto.servicios.security.JwtService;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.SesionIniciada;
+import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
 import com.proyecto.servicios.tools.NormalizadorTexto;
@@ -16,8 +16,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,11 +24,9 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private final UsuarioRepository usuarioRepository;
-    private final UsuarioMapper usuarioMapper;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final SesionService sesionService;
     private final ControlIntentosLogin controlIntentosLogin;
-    private final Clock clock;
     /**
      * Hash contra el que se compara cuando el correo no existe, para que la respuesta tarde lo mismo
      * que con un correo registrado y no se pueda averiguar qué correos existen midiendo el tiempo.
@@ -38,17 +34,13 @@ public class AuthServiceImpl implements AuthService {
     private final String hashFicticio;
 
     public AuthServiceImpl(UsuarioRepository usuarioRepository,
-                           UsuarioMapper usuarioMapper,
                            PasswordEncoder passwordEncoder,
-                           JwtService jwtService,
-                           ControlIntentosLogin controlIntentosLogin,
-                           Clock clock) {
+                           SesionService sesionService,
+                           ControlIntentosLogin controlIntentosLogin) {
         this.usuarioRepository = usuarioRepository;
-        this.usuarioMapper = usuarioMapper;
         this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
+        this.sesionService = sesionService;
         this.controlIntentosLogin = controlIntentosLogin;
-        this.clock = clock;
         this.hashFicticio = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -74,9 +66,8 @@ public class AuthServiceImpl implements AuthService {
         }
 
         controlIntentosLogin.reiniciar(correo);
-        usuario.setUltimoAcceso(OffsetDateTime.now(clock));
-        JwtService.TokenGenerado token = jwtService.generar(usuario);
+        SesionIniciada iniciada = sesionService.iniciar(usuario, request.plataforma(), request.dispositivo());
         log.info("Inicio de sesión correcto del usuario id={}", usuario.getId());
-        return new LoginResponse(token.token(), "Bearer", token.expiraEnSegundos(), usuarioMapper.toResponse(usuario));
+        return sesionService.emitirToken(iniciada.sesion());
     }
 }

@@ -10,6 +10,7 @@ import com.proyecto.servicios.client.exception.GestoPagoTimeoutException;
 import com.proyecto.servicios.model.ErrorResponse;
 import com.proyecto.servicios.model.ErrorResponse.ErrorCampo;
 import com.proyecto.servicios.model.GestoPagoErrorResponse;
+import com.proyecto.servicios.security.SesionInvalidaException;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
 import com.proyecto.servicios.service.exception.ConflictoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
@@ -114,6 +115,15 @@ public class ManejadorGlobalExcepciones {
     @ExceptionHandler(UsuarioInactivoException.class)
     public ResponseEntity<ErrorResponse> usuarioInactivo(UsuarioInactivoException e, HttpServletRequest request) {
         return negocio(HttpStatus.FORBIDDEN, e, request);
+    }
+
+    /** La sesión del token se cerró entre el filtro y el servicio (p. ej. otro dispositivo inició sesión). */
+    @ExceptionHandler(SesionInvalidaException.class)
+    public ResponseEntity<ErrorResponse> sesionInvalida(SesionInvalidaException e, HttpServletRequest request) {
+        log.info("{} {} -> 401 {}", request.getMethod(), request.getRequestURI(), e.getMotivo());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(error(e.getMotivo(), e.getMessage(), List.of(), request));
     }
 
     /** Autenticado, pero sin permiso sobre el recurso (p. ej. pagar con la cuenta de otro cliente). */

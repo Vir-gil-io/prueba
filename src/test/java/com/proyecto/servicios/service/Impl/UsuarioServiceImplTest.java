@@ -8,11 +8,10 @@ import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.onboarding.DatosPrueba;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
+import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.exception.ClienteInactivoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
-import com.proyecto.servicios.service.exception.UsuarioInactivoException;
-import com.proyecto.servicios.service.exception.UsuarioNoEncontradoException;
 import com.proyecto.servicios.service.exception.UsuarioYaRegistradoException;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,13 +43,15 @@ class UsuarioServiceImplTest {
     private UsuarioRepository usuarioRepository;
     @Mock
     private ClienteRepository clienteRepository;
+    @Mock
+    private SesionService sesionService;
 
     private UsuarioServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new UsuarioServiceImpl(usuarioRepository, clienteRepository, new UsuarioMapper(), passwordEncoder,
-                new PoliticaContrasena());
+                new PoliticaContrasena(), sesionService);
     }
 
     @Test
@@ -119,22 +120,19 @@ class UsuarioServiceImplTest {
 
         assertThat(usuario.isActivo()).isFalse();
         assertThat(usuario.getCorreo()).isEqualTo("nuevo@correo.com");
+        verify(sesionService).cerrarTodas(20, "CLIENTE_INACTIVO");
     }
 
     @Test
-    void usuarioDelTokenInactivo() {
+    void cambiarElCorreoDeUnClienteActivoNoCierraSuSesion() {
         Cliente cliente = DatosPrueba.cliente(1);
         Usuario usuario = DatosPrueba.usuario(cliente, "hash");
-        usuario.setActivo(false);
-        when(usuarioRepository.findById(20)).thenReturn(Optional.of(usuario));
+        cliente.setCorreo("nuevo@correo.com");
+        when(usuarioRepository.findByCliente_Id(1)).thenReturn(Optional.of(usuario));
 
-        assertThatThrownBy(() -> service.obtenerUsuarioActivo(20)).isInstanceOf(UsuarioInactivoException.class);
-    }
+        service.sincronizarConCliente(cliente);
 
-    @Test
-    void usuarioDelTokenInexistente() {
-        when(usuarioRepository.findById(20)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.obtenerUsuarioActivo(20)).isInstanceOf(UsuarioNoEncontradoException.class);
+        assertThat(usuario.getCorreo()).isEqualTo("nuevo@correo.com");
+        verify(sesionService, never()).cerrarTodas(any(), any());
     }
 }

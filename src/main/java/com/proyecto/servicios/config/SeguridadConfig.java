@@ -4,7 +4,7 @@ import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.security.JwtAuthenticationFilter;
 import com.proyecto.servicios.security.JwtService;
 import com.proyecto.servicios.security.ManejadorErroresSeguridad;
-import com.proyecto.servicios.service.UsuarioService;
+import com.proyecto.servicios.service.SesionService;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -97,8 +97,8 @@ public class SeguridadConfig {
     }
 
     @Bean
-    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtService jwtService, UsuarioService usuarioService) {
-        return new JwtAuthenticationFilter(jwtService, usuarioService);
+    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtService jwtService, SesionService sesionService) {
+        return new JwtAuthenticationFilter(jwtService, sesionService);
     }
 
     /** Evita que Spring Boot registre el filtro JWT también como filtro de servlet (se ejecutaría dos veces). */

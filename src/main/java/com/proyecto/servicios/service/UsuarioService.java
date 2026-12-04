@@ -24,12 +24,12 @@ public interface UsuarioService {
      */
     PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta, UsuarioAutenticado solicitante);
 
-    /** Replica en el usuario el correo y el estado del cliente (baja lógica = usuario inactivo). */
+    /**
+     * Replica en el usuario el correo y el estado del cliente (baja lógica = usuario inactivo). Una baja
+     * también cierra la sesión activa del usuario.
+     */
     void sincronizarConCliente(Cliente cliente);
 
     /** {@code true} si otro cliente distinto de {@code clienteIdExcluido} ya usa el correo. */
     boolean correoEnUso(String correo, Integer clienteIdExcluido);
-
-    /** Usuario del token: debe existir y estar activo. */
-    UsuarioAutenticado obtenerUsuarioActivo(Integer usuarioId);
 }

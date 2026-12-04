@@ -8,7 +8,7 @@ import java.time.Clock;
 
 @Configuration
 @EnableConfigurationProperties({OnboardingProperties.class, SeguridadProperties.class, PagosProperties.class,
-        CorreoProperties.class})
+        CorreoProperties.class, SesionProperties.class})
 public class OnboardingConfig {
 
     /** Reloj inyectable: las pruebas fijan la fecha sin depender del reloj del sistema. */

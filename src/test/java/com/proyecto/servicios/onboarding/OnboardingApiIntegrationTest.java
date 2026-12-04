@@ -499,7 +499,7 @@ class OnboardingApiIntegrationTest {
                 incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
             }
         }
-        assertThat(revisados).as("endpoints propios revisados").hasSize(18)
+        assertThat(revisados).as("endpoints propios revisados").hasSize(21)
                 .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos",
                         "PagoServicioController.pagar", "PagoServicioController.consultar", "PagoServicioController.verificar");
         assertThat(incumplimientos).isEmpty();

@@ -29,7 +29,8 @@ import java.util.Map;
                 "com.proyecto.servicios.repositorys.sf",
                 "com.proyecto.servicios.repositorys.gestopago",
                 "com.proyecto.servicios.repositorys.onboarding",
-                "com.proyecto.servicios.repositorys.pagos"
+                "com.proyecto.servicios.repositorys.pagos",
+                "com.proyecto.servicios.repositorys.seguridad"
         },
         transactionManagerRef = "sfTransactionManager",
         entityManagerFactoryRef = "sfEntityManagerFactory"
@@ -74,7 +75,8 @@ public class ConfigDB {
                   "com.proyecto.servicios.entity.sf",
                   "com.proyecto.servicios.entity.gestopago",
                   "com.proyecto.servicios.entity.onboarding",
-                  "com.proyecto.servicios.entity.pagos"
+                  "com.proyecto.servicios.entity.pagos",
+                  "com.proyecto.servicios.entity.seguridad"
           );
           em.setPersistenceUnitName("sfDatasource");
             HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();

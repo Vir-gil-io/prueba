@@ -10,13 +10,12 @@ import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.security.UsuarioAutenticado;
+import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.UsuarioService;
 import com.proyecto.servicios.service.exception.ClienteInactivoException;
 import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
-import com.proyecto.servicios.service.exception.UsuarioInactivoException;
-import com.proyecto.servicios.service.exception.UsuarioNoEncontradoException;
 import com.proyecto.servicios.service.exception.UsuarioYaRegistradoException;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
@@ -41,17 +40,20 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final UsuarioMapper usuarioMapper;
     private final PasswordEncoder passwordEncoder;
     private final PoliticaContrasena politicaContrasena;
+    private final SesionService sesionService;
 
     public UsuarioServiceImpl(UsuarioRepository usuarioRepository,
                               ClienteRepository clienteRepository,
                               UsuarioMapper usuarioMapper,
                               PasswordEncoder passwordEncoder,
-                              PoliticaContrasena politicaContrasena) {
+                              PoliticaContrasena politicaContrasena,
+                              SesionService sesionService) {
         this.usuarioRepository = usuarioRepository;
         this.clienteRepository = clienteRepository;
         this.usuarioMapper = usuarioMapper;
         this.passwordEncoder = passwordEncoder;
         this.politicaContrasena = politicaContrasena;
+        this.sesionService = sesionService;
     }
 
     @Override
@@ -118,6 +120,9 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
             usuario.setCorreo(cliente.getCorreo());
             usuario.setActivo(cliente.isActivo());
+            if (!cliente.isActivo()) {
+                sesionService.cerrarTodas(usuario.getId(), "CLIENTE_INACTIVO");
+            }
         });
     }
 
@@ -127,16 +132,5 @@ public class UsuarioServiceImpl implements UsuarioService {
         return clienteIdExcluido == null
                 ? usuarioRepository.existsByCorreo(correo)
                 : usuarioRepository.correoUsadoPorOtro(correo, clienteIdExcluido);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public UsuarioAutenticado obtenerUsuarioActivo(Integer usuarioId) {
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new UsuarioNoEncontradoException("id " + usuarioId));
-        if (!usuario.isActivo()) {
-            throw new UsuarioInactivoException();
-        }
-        return new UsuarioAutenticado(usuario.getId(), usuario.getClienteId(), usuario.getCorreo(), usuario.getRol());
     }
 }
