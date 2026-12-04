@@ -54,6 +54,11 @@ public class SeguridadConfig {
             "/error"
     };
 
+    /*
+     * S4502: CSRF se desactiva porque la API es stateless: el JWT viaja en el encabezado Authorization,
+     * que el navegador no adjunta por sí solo, y no hay cookies ni sesión que un sitio ajeno pueda usar.
+     */
+    @SuppressWarnings("java:S4502")
     @Bean
     public SecurityFilterChain filtroSeguridad(HttpSecurity http,
                                                JwtAuthenticationFilter jwtAuthenticationFilter,

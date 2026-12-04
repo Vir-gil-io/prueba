@@ -49,3 +49,6 @@ CLAUDE.md
 ### Credenciales locales (nunca se suben) ###
 .env
 .env.*
+
+# Caché local del escáner de SonarQube
+.sonar/

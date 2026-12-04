@@ -5,7 +5,9 @@ import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.tools.NormalizadorTexto;
+import com.proyecto.servicios.validacion.CorreoElectronico;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
+import jakarta.validation.Validator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -14,7 +16,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Crea al arrancar el primer usuario EJECUTIVO a partir de {@code EJECUTIVO_INICIAL_CORREO} y
@@ -26,21 +27,21 @@ import java.util.regex.Pattern;
 @Component
 public class InicializadorEjecutivo implements ApplicationRunner {
 
-    private static final Pattern FORMATO_CORREO = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
-    private static final int LONGITUD_MAXIMA_CORREO = 100;
-
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final PoliticaContrasena politicaContrasena;
+    private final Validator validator;
     private final SeguridadProperties.EjecutivoInicial ejecutivoInicial;
 
     public InicializadorEjecutivo(UsuarioRepository usuarioRepository,
                                   PasswordEncoder passwordEncoder,
                                   PoliticaContrasena politicaContrasena,
+                                  Validator validator,
                                   SeguridadProperties seguridadProperties) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.politicaContrasena = politicaContrasena;
+        this.validator = validator;
         this.ejecutivoInicial = seguridadProperties.ejecutivoInicial();
     }
 
@@ -60,7 +61,7 @@ public class InicializadorEjecutivo implements ApplicationRunner {
         if (usuarioRepository.existsByRol(Rol.EJECUTIVO)) {
             return false;
         }
-        if (correo.length() > LONGITUD_MAXIMA_CORREO || !FORMATO_CORREO.matcher(correo).matches()) {
+        if (!validator.validate(new CorreoEjecutivo(correo)).isEmpty()) {
             log.error("EJECUTIVO_INICIAL_CORREO no es un correo válido: no se crea el ejecutivo inicial");
             return false;
         }
@@ -83,5 +84,9 @@ public class InicializadorEjecutivo implements ApplicationRunner {
         usuarioRepository.save(ejecutivo);
         log.info("Ejecutivo inicial creado: {}", NormalizadorTexto.enmascararCorreo(correo));
         return true;
+    }
+
+    /** El correo del ejecutivo cumple la misma regla que el de los clientes (formato y longitud). */
+    private record CorreoEjecutivo(@CorreoElectronico String correo) {
     }
 }
