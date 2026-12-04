@@ -66,6 +66,31 @@ services:
       # Orígenes del front web (separados por coma); vacío = ningún navegador puede llamar a la API.
       - key: CORS_ORIGENES_PERMITIDOS
         sync: false
+      # Sesiones: vida del JWT, cierre por inactividad y duración máxima de una sesión.
+      - key: JWT_EXPIRACION
+        value: 15m
+      - key: SESION_INACTIVIDAD
+        value: 15m
+      - key: SESION_DURACION_MAXIMA
+        value: 8h
+      # Llave AES-256 en Base64 con la que se cifran los secretos TOTP del segundo factor.
+      # Se captura una vez y no se cambia: con otra llave los autenticadores ya registrados dejan de servir.
+      - key: SEGUNDO_FACTOR_CLAVE
+        sync: false
+      # Correo (códigos de acceso, comprobantes): API de Brevo y remitente verificado en Brevo.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: CORREO_REMITENTE
+        sync: false
+      # URL pública del front web, para los enlaces que llevan los correos.
+      - key: WEB_URL
+        sync: false
+      # Monto máximo de un abono del ejecutivo.
+      - key: ABONOS_MONTO_MAXIMO
+        value: "50000.00"
+      # Plantilla de los logos del catálogo; {idServicio} se reemplaza por el servicio.
+      - key: GESTOPAGO_URL_LOGOS
+        value: https://gestopago.portalventas.net/sistema/images/gestopago/servicios/{idServicio}.png
 
 databases:
   - name: onboarding-db
