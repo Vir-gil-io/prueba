@@ -11,6 +11,7 @@ import com.proyecto.servicios.model.gestopago.MensajeResponse;
 import com.proyecto.servicios.model.gestopago.ProductListResponse;
 import com.proyecto.servicios.model.gestopago.ProductoResponse;
 import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
+import com.proyecto.servicios.service.CatalogoService;
 import com.proyecto.servicios.service.GestoPagoProductService;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
 import lombok.extern.slf4j.Slf4j;
@@ -33,15 +34,18 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
     private final CatalogoProductoMapper catalogoProductoMapper;
     private final GestoPagoProductClient gestoPagoProductClient;
     private final ProductListXmlMapper productListXmlMapper;
+    private final CatalogoService catalogoService;
 
     public GestoPagoProductServiceImpl(CatalogoProductoRepository catalogoProductoRepository,
                                        CatalogoProductoMapper catalogoProductoMapper,
                                        GestoPagoProductClient gestoPagoProductClient,
-                                       ProductListXmlMapper productListXmlMapper) {
+                                       ProductListXmlMapper productListXmlMapper,
+                                       CatalogoService catalogoService) {
         this.catalogoProductoRepository = catalogoProductoRepository;
         this.catalogoProductoMapper = catalogoProductoMapper;
         this.gestoPagoProductClient = gestoPagoProductClient;
         this.productListXmlMapper = productListXmlMapper;
+        this.catalogoService = catalogoService;
     }
 
     @Override
@@ -70,6 +74,7 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
 
         List<ProductoResponse> productos = consultarApiExterna();
         List<CatalogoProducto> guardados = guardarEnMongo(productos);
+        catalogoService.invalidarCache();
         List<ProductoResponse> resultado = guardados.stream()
                 .map(catalogoProductoMapper::toResponse)
                 .toList();

@@ -79,6 +79,9 @@ public class SeguridadConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/segundo-factor", "/auth/segundo-factor/codigo-correo",
                                 "/auth/sesion/reemplazo", "/clientes").permitAll()
+                        // Antes de las rutas públicas: sincronizar consume una de las 3 llamadas diarias
+                        // que GestoPago permite a getProductList.do.
+                        .requestMatchers(HttpMethod.POST, "/productos/gestopago/sincronizar").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
                         // Administración: abrir cuentas (con saldo inicial), cambiar su estatus, crear usuarios
                         // y el módulo de personas. Un cliente no puede darse saldo ni desbloquear su cuenta.

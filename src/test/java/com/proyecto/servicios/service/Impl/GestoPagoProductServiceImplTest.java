@@ -12,6 +12,7 @@ import com.proyecto.servicios.model.gestopago.MensajeResponse;
 import com.proyecto.servicios.model.gestopago.ProductListResponse;
 import com.proyecto.servicios.model.gestopago.ProductoResponse;
 import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
+import com.proyecto.servicios.service.CatalogoService;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +46,9 @@ class GestoPagoProductServiceImplTest {
 
     @Mock
     private ProductListXmlMapper productListXmlMapper;
+
+    @Mock
+    private CatalogoService catalogoService;
 
     @InjectMocks
     private GestoPagoProductServiceImpl service;
@@ -101,6 +105,7 @@ class GestoPagoProductServiceImplTest {
 
         assertThat(resultado).containsExactly(primero, segundo);
         verify(catalogoProductoRepository).saveAll(any());
+        verify(catalogoService).invalidarCache();
     }
 
     @Test

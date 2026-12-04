@@ -392,6 +392,15 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
     }
 
     @Test
+    void sincronizarCatalogoRequiereEjecutivo() throws Exception {
+        mvc.perform(post("/productos/gestopago/sincronizar")).andExpect(status().isUnauthorized());
+
+        registrar(DatosPrueba.registro());
+        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+        mvc.perform(conToken(post("/productos/gestopago/sincronizar"), token)).andExpect(status().isForbidden());
+    }
+
+    @Test
     void cabecerasDeSeguridadYRutasPublicas() throws Exception {
         mvc.perform(get("/actuator/health/liveness"))
                 .andExpect(status().isOk())
@@ -454,7 +463,7 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
                 incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
             }
         }
-        assertThat(revisados).as("endpoints propios revisados").hasSize(32)
+        assertThat(revisados).as("endpoints propios revisados").hasSize(34)
                 .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos",
                         "PagoServicioController.pagar", "PagoServicioController.consultar", "PagoServicioController.verificar");
         assertThat(incumplimientos).isEmpty();
