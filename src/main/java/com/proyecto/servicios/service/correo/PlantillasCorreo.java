@@ -2,10 +2,12 @@ package com.proyecto.servicios.service.correo;
 
 import com.proyecto.servicios.config.CorreoProperties;
 import com.proyecto.servicios.config.OnboardingProperties;
+import com.proyecto.servicios.entity.pagos.PagoServicio;
 import com.proyecto.servicios.entity.seguridad.Sesion;
 import com.proyecto.servicios.enums.EventoSeguridad;
 import com.proyecto.servicios.enums.MetodoSegundoFactor;
 import com.proyecto.servicios.enums.Plataforma;
+import com.proyecto.servicios.tools.NormalizadorTexto;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
@@ -14,7 +16,10 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -33,8 +38,9 @@ import java.util.Map;
 @Component
 public class PlantillasCorreo {
 
+    private static final Locale ES_MX = Locale.forLanguageTag("es-MX");
     private static final DateTimeFormatter FECHA_HORA =
-            DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy 'a las' HH:mm", Locale.forLanguageTag("es-MX"));
+            DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy 'a las' HH:mm", ES_MX);
 
     private final Configuration plantillas;
     private final CorreoProperties propiedades;
@@ -75,6 +81,35 @@ public class PlantillasCorreo {
         datos.put("fecha", fechaHora(fecha));
         datos.put("descripcion", descripcion(evento));
         return armar(destinatario, "Aviso de seguridad: " + resumen(evento), "aviso-seguridad", datos);
+    }
+
+    /**
+     * Comprobante de un pago aplicado. Nunca lleva el PIN ni las instrucciones del producto (se
+     * consultan en el historial, con sesión iniciada); la cuenta y la referencia van enmascaradas.
+     */
+    public MensajeCorreo comprobantePago(String destinatario, PagoServicio pago) {
+        Map<String, Object> datos = datosBase(destinatario);
+        OffsetDateTime fecha = pago.getFechaResolucion() != null ? pago.getFechaResolucion() : pago.getFechaEnvio();
+        boolean conReferencia = pago.getReferencia() != null && !pago.getReferencia().isBlank();
+        datos.put("fecha", fechaHora(fecha));
+        datos.put("servicio", pago.getServicio());
+        datos.put("productoPagado", pago.getProducto());
+        datos.put("monto", pesos(pago.getMonto()));
+        datos.put("comision", pesos(pago.getComision()));
+        datos.put("total", pesos(pago.getTotal()));
+        datos.put("autorizacion", pago.getNumeroAutorizacion() == null ? "" : pago.getNumeroAutorizacion());
+        datos.put("folio", String.valueOf(pago.getId()));
+        datos.put("cuenta", NormalizadorTexto.enmascararFinal(pago.getCuenta().getNumeroCuenta()));
+        datos.put("etiquetaReferencia", conReferencia ? "Referencia" : "Teléfono");
+        datos.put("referencia", NormalizadorTexto.enmascararFinal(conReferencia ? pago.getReferencia() : pago.getTelefono()));
+        datos.put("conCodigo", pago.getPin() != null || pago.getInstrucciones() != null);
+        datos.put("urlHistorial", propiedades.urlWeb() + "/historial");
+        return armar(destinatario, "Comprobante de tu pago: " + pago.getServicio() + " " + pesos(pago.getTotal()),
+                "comprobante-pago", datos);
+    }
+
+    private static String pesos(BigDecimal importe) {
+        return "$" + new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(ES_MX)).format(importe);
     }
 
     private String fechaHora(OffsetDateTime fecha) {

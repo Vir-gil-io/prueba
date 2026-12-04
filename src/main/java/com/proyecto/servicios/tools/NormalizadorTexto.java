@@ -51,6 +51,18 @@ public final class NormalizadorTexto {
     }
 
     /** Oculta el usuario del correo para registrarlo en logs: {@code j***@dominio.com}. */
+    /**
+     * Deja visibles solo los últimos 4 caracteres ({@code "•••• 8901"}) para cuentas, referencias y
+     * teléfonos en correos y pantallas. Con 4 o menos no muestra nada; {@code null} sigue siendo null.
+     */
+    public static String enmascararFinal(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.strip();
+        return limpio.length() <= 4 ? "••••" : "•••• " + limpio.substring(limpio.length() - 4);
+    }
+
     public static String enmascararCorreo(String correo) {
         if (correo == null || !correo.contains("@")) {
             return "***";

@@ -1,8 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
-import com.proyecto.servicios.service.correo.BandejaCorreo;
-import com.proyecto.servicios.config.SeguridadProperties;
 import com.proyecto.servicios.config.SegundoFactorProperties;
+import com.proyecto.servicios.config.SeguridadProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.DesafioAutenticacion;
 import com.proyecto.servicios.entity.seguridad.Sesion;
@@ -19,9 +18,10 @@ import com.proyecto.servicios.onboarding.DatosPrueba;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.repositorys.seguridad.DesafioAutenticacionRepository;
 import com.proyecto.servicios.security.ControlIntentosLogin;
-import com.proyecto.servicios.service.SesionIniciada;
 import com.proyecto.servicios.service.SegundoFactorService;
+import com.proyecto.servicios.service.SesionIniciada;
 import com.proyecto.servicios.service.SesionService;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.service.exception.CodigoInvalidoException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;

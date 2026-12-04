@@ -1,13 +1,10 @@
 package com.proyecto.servicios.service.Impl;
 
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.times;
-import com.proyecto.servicios.enums.EventoSeguridad;
-import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.CodigoRecuperacion;
 import com.proyecto.servicios.entity.seguridad.SegundoFactorTotp;
+import com.proyecto.servicios.enums.EventoSeguridad;
 import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.model.seguridad.CodigoTotpRequest;
 import com.proyecto.servicios.model.seguridad.CodigosRecuperacionResponse;
@@ -19,6 +16,7 @@ import com.proyecto.servicios.repositorys.seguridad.CodigoRecuperacionRepository
 import com.proyecto.servicios.repositorys.seguridad.SegundoFactorTotpRepository;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.SesionService;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.CodigoIncorrectoException;
 import com.proyecto.servicios.service.exception.TotpNoActivoException;
@@ -49,7 +47,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)

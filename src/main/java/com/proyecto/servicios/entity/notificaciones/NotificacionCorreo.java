@@ -1,6 +1,7 @@
 package com.proyecto.servicios.entity.notificaciones;
 
 import com.proyecto.servicios.entity.onboarding.Usuario;
+import com.proyecto.servicios.entity.pagos.PagoServicio;
 import com.proyecto.servicios.entity.seguridad.Sesion;
 import com.proyecto.servicios.enums.EstatusNotificacion;
 import com.proyecto.servicios.enums.EventoSeguridad;
@@ -57,6 +58,10 @@ public class NotificacionCorreo {
     @JoinColumn(name = "sesion_id", updatable = false)
     private Sesion sesion;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pago_id", updatable = false)
+    private PagoServicio pago;
+
     @Column(name = "detalle", length = 30, updatable = false)
     private String detalle;
 
@@ -92,6 +97,13 @@ public class NotificacionCorreo {
     /** Aviso de un cambio en la seguridad de la cuenta, listo para enviarse de inmediato. */
     public static NotificacionCorreo avisoSeguridad(Usuario usuario, EventoSeguridad evento, OffsetDateTime ahora) {
         return pendiente(TipoNotificacion.AVISO_SEGURIDAD, usuario, evento.name(), ahora);
+    }
+
+    /** Comprobante de un pago aplicado, listo para enviarse de inmediato. */
+    public static NotificacionCorreo comprobante(PagoServicio pago, Usuario usuario, OffsetDateTime ahora) {
+        NotificacionCorreo comprobante = pendiente(TipoNotificacion.COMPROBANTE_PAGO, usuario, null, ahora);
+        comprobante.pago = pago;
+        return comprobante;
     }
 
     private static NotificacionCorreo pendiente(TipoNotificacion tipo, Usuario usuario, String detalle,

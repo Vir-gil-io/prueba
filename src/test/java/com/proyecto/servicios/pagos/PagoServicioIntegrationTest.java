@@ -1,8 +1,5 @@
 package com.proyecto.servicios.pagos;
 
-import com.proyecto.servicios.soporte.AutenticacionPrueba;
-import com.proyecto.servicios.soporte.BuzonCorreoPrueba;
-import com.proyecto.servicios.soporte.CorreoPruebaConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
@@ -15,8 +12,13 @@ import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.ConciliacionPagoService;
 import com.proyecto.servicios.service.PagoServicioService;
+import com.proyecto.servicios.service.correo.EnvioBandejaCorreo;
+import com.proyecto.servicios.service.correo.MensajeCorreo;
 import com.proyecto.servicios.service.exception.SaldoInsuficienteException;
 import com.proyecto.servicios.service.pagos.DatosPago;
+import com.proyecto.servicios.soporte.AutenticacionPrueba;
+import com.proyecto.servicios.soporte.BuzonCorreoPrueba;
+import com.proyecto.servicios.soporte.CorreoPruebaConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,6 +105,8 @@ class PagoServicioIntegrationTest {
     private PagoServicioService pagoServicioService;
     @Autowired
     private BuzonCorreoPrueba buzon;
+    @Autowired
+    private EnvioBandejaCorreo envioBandejaCorreo;
 
     @MockBean
     private GestoPagoAuthClient gestoPagoAuthClient;
@@ -125,6 +129,7 @@ class PagoServicioIntegrationTest {
 
     @BeforeEach
     void preparar() throws Exception {
+        jdbcTemplate.update("DELETE FROM notificaciones_correo");
         jdbcTemplate.update("DELETE FROM bitacora_gestopago");
         jdbcTemplate.update("DELETE FROM movimientos_cuenta");
         jdbcTemplate.update("DELETE FROM pagos_servicio");
@@ -235,6 +240,18 @@ class PagoServicioIntegrationTest {
     }
 
     @Test
+    void pagoAplicadoEnviaUnComprobante() throws Exception {
+        pagar(servicio(UUID.randomUUID().toString(), "601.99")).andExpect(status().isCreated());
+
+        assertThat(comprobantes()).isEqualTo(1);
+        envioBandejaCorreo.procesar();
+        List<MensajeCorreo> recibidos = buzon.mensajesPara(DatosPrueba.CORREO).stream()
+                .filter(mensaje -> mensaje.asunto().startsWith("Comprobante de tu pago")).toList();
+        assertThat(recibidos).hasSize(1);
+        assertThat(recibidos.get(0).texto()).doesNotContain("25720381").contains("•••• 0381");
+    }
+
+    @Test
     void timeoutNoSeAsumeComoFallaYLaConciliacionConfirmaLaVenta() throws Exception {
         GESTOPAGO.responder(SimuladorGestoPago.lenta(SimuladorGestoPago.EXITO_SERVICIO.formatted("100074211"), 3000));
 
@@ -262,6 +279,7 @@ class PagoServicioIntegrationTest {
                 .isEqualTo(cifrador.descifrar(peticiones.get(0).formulario().get("signed")));
         assertThat(jdbcTemplate.queryForList("SELECT resultado FROM bitacora_gestopago ORDER BY id", String.class))
                 .containsExactly("SIN_CONFIRMAR", "RESPONDIDA");
+        assertThat(comprobantes()).as("el comprobante sale cuando la conciliación confirma la venta").isEqualTo(1);
     }
 
     @Test
@@ -421,6 +439,11 @@ class PagoServicioIntegrationTest {
     private MockHttpServletRequestBuilder autenticada(MockHttpServletRequestBuilder peticion, String cuerpo) {
         return peticion.contentType(MediaType.APPLICATION_JSON).content(cuerpo)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+    }
+
+    private Integer comprobantes() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notificaciones_correo WHERE tipo = 'COMPROBANTE_PAGO'", Integer.class);
     }
 
     private BigDecimal saldo() {

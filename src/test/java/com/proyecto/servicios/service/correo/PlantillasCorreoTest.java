@@ -1,24 +1,27 @@
 package com.proyecto.servicios.service.correo;
 
-import java.util.List;
-import java.util.ArrayList;
-import java.time.ZoneOffset;
-import java.time.OffsetDateTime;
-import java.time.Instant;
-import java.time.Clock;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.ParameterizedTest;
-import com.proyecto.servicios.onboarding.DatosPrueba;
-import com.proyecto.servicios.enums.Plataforma;
-import com.proyecto.servicios.enums.MetodoSegundoFactor;
-import com.proyecto.servicios.enums.EventoSeguridad;
-import com.proyecto.servicios.entity.seguridad.Sesion;
-import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.config.OnboardingProperties;
+import com.proyecto.servicios.entity.onboarding.Cuenta;
+import com.proyecto.servicios.entity.onboarding.Usuario;
+import com.proyecto.servicios.entity.pagos.PagoServicio;
+import com.proyecto.servicios.entity.seguridad.Sesion;
+import com.proyecto.servicios.enums.EventoSeguridad;
+import com.proyecto.servicios.enums.MetodoSegundoFactor;
+import com.proyecto.servicios.enums.Plataforma;
+import com.proyecto.servicios.onboarding.DatosPrueba;
+import com.proyecto.servicios.service.pagos.DatosPago;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -107,6 +110,36 @@ class PlantillasCorreoTest {
     }
 
     @Test
+    void comprobanteNoIncluyeElPinYEnmascaraReferenciaYCuenta() {
+        PagoServicio pago = pagoAplicado("012345678901", "40919958");
+
+        MensajeCorreo mensaje = plantillas.comprobantePago("ana@correo.test", pago);
+
+        assertThat(mensaje.asunto()).isEqualTo("Comprobante de tu pago: Servicio 76 $611.99");
+        assertThat(List.of(mensaje.html(), mensaje.texto())).allSatisfy(contenido -> assertThat(contenido)
+                .doesNotContain("40919958").doesNotContain("012345678901").doesNotContain("Marca *123#")
+                .doesNotContain("1234567890124821")
+                .contains("•••• 8901").contains("•••• 4821")
+                .contains("Servicio 76").contains("Producto 205")
+                .contains("$601.99").contains("$10.00").contains("$611.99")
+                .contains("100074211").contains("15 de junio de 2026 a las 12:00")
+                .contains("http://localhost:3000/historial"));
+        assertThat(mensaje.texto()).contains("Consulta tu código en Ventanilla > Historial").contains("Folio: 100");
+    }
+
+    @Test
+    void comprobanteSinReferenciaEnmascaraElTelefonoYSinPinNoMencionaElCodigo() {
+        PagoServicio pago = pagoAplicado(null, null);
+        pago.setTelefono("5512345678");
+
+        MensajeCorreo mensaje = plantillas.comprobantePago("ana@correo.test", pago);
+
+        assertThat(mensaje.texto()).contains("•••• 5678").doesNotContain("5512345678")
+                .doesNotContain("Consulta tu código");
+        assertThat(mensaje.html()).contains("•••• 5678").doesNotContain("5512345678");
+    }
+
+    @Test
     void toStringNoExponeCodigoNiContenido() {
         MensajeCorreo mensaje = plantillas.codigoVerificacion("ana@correo.test", "482913", Duration.ofMinutes(5));
 
@@ -118,5 +151,16 @@ class PlantillasCorreoTest {
         Clock reloj = Clock.fixed(Instant.parse("2026-12-04T16:42:00Z"), ZoneOffset.UTC);
         Usuario usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), "hash");
         return Sesion.abrir(usuario, plataforma, dispositivo, OffsetDateTime.now(reloj), Duration.ofHours(8));
+    }
+
+    /** Pago aplicado el 15 de junio de 2026 a las 18:00 UTC (12:00 en la Ciudad de México). */
+    private static PagoServicio pagoAplicado(String referencia, String pin) {
+        Cuenta cuenta = DatosPago.cuenta(1, "388.01");
+        cuenta.setNumeroCuenta("1234567890124821");
+        PagoServicio pago = DatosPago.pagoPendiente(cuenta);
+        pago.setReferencia(referencia);
+        pago.aplicar("100074211", 291620941L, pin, pin == null ? null : "Marca *123# para activar",
+                new PagoServicio.RespuestaProveedor("01", "Transaccion exitosa"), DatosPago.ahora());
+        return pago;
     }
 }

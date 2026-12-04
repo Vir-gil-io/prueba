@@ -1,11 +1,10 @@
 package com.proyecto.servicios.service.Impl;
 
-import com.proyecto.servicios.enums.EventoSeguridad;
-import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.CodigoRecuperacion;
 import com.proyecto.servicios.entity.seguridad.SegundoFactorTotp;
+import com.proyecto.servicios.enums.EventoSeguridad;
 import com.proyecto.servicios.model.seguridad.CodigoTotpRequest;
 import com.proyecto.servicios.model.seguridad.CodigosRecuperacionResponse;
 import com.proyecto.servicios.model.seguridad.EnrolamientoTotpResponse;
@@ -16,6 +15,7 @@ import com.proyecto.servicios.repositorys.seguridad.SegundoFactorTotpRepository;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.SegundoFactorService;
 import com.proyecto.servicios.service.SesionService;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.CodigoIncorrectoException;
 import com.proyecto.servicios.service.exception.TotpNoActivoException;

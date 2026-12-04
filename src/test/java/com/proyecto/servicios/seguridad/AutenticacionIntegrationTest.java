@@ -1,16 +1,16 @@
 package com.proyecto.servicios.seguridad;
 
-import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
-import com.proyecto.servicios.service.correo.MensajeCorreo;
-import com.proyecto.servicios.service.correo.EnvioBandejaCorreo;
 import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.enums.MetodoSegundoFactor;
 import com.proyecto.servicios.enums.Plataforma;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
+import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
 import com.proyecto.servicios.model.seguridad.DesafioRequest;
 import com.proyecto.servicios.model.seguridad.SegundoFactorRequest;
 import com.proyecto.servicios.onboarding.DatosPrueba;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.correo.EnvioBandejaCorreo;
+import com.proyecto.servicios.service.correo.MensajeCorreo;
 import com.proyecto.servicios.service.exception.SesionActivaException;
 import com.proyecto.servicios.soporte.AutenticacionPrueba;
 import com.proyecto.servicios.soporte.PruebaIntegracion;

@@ -1,11 +1,11 @@
 package com.proyecto.servicios.service;
 
-import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
 import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.AgregarUsuarioRequest;
 import com.proyecto.servicios.model.onboarding.ConsultaUsuariosRequest;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
+import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 
 public interface UsuarioService {

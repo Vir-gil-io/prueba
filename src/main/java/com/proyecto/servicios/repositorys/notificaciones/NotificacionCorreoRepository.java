@@ -1,6 +1,7 @@
 package com.proyecto.servicios.repositorys.notificaciones;
 
 import com.proyecto.servicios.entity.notificaciones.NotificacionCorreo;
+import com.proyecto.servicios.enums.TipoNotificacion;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -18,4 +19,6 @@ public interface NotificacionCorreoRepository extends JpaRepository<Notificacion
             + "where n.estatus = com.proyecto.servicios.enums.EstatusNotificacion.PENDIENTE "
             + "and n.proximoIntento <= :ahora order by n.proximoIntento, n.id")
     List<Long> idsPorEnviar(@Param("ahora") OffsetDateTime ahora, Pageable pagina);
+
+    boolean existsByPagoIdAndTipo(Long pagoId, TipoNotificacion tipo);
 }

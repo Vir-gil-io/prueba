@@ -104,7 +104,7 @@ public class EnvioBandejaCorreo {
                     MetodoSegundoFactor.valueOf(notificacion.getDetalle()));
             case AVISO_SEGURIDAD -> plantillas.avisoSeguridad(destinatario,
                     EventoSeguridad.valueOf(notificacion.getDetalle()), notificacion.getFechaCreacion());
-            case COMPROBANTE_PAGO -> throw new IllegalStateException("El comprobante de pago aún no se envía");
+            case COMPROBANTE_PAGO -> plantillas.comprobantePago(destinatario, notificacion.getPago());
         };
     }
 
