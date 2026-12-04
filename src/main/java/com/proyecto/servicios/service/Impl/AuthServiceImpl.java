@@ -28,12 +28,15 @@ import com.proyecto.servicios.service.exception.DesafioInvalidoException;
 import com.proyecto.servicios.service.exception.MetodoNoDisponibleException;
 import com.proyecto.servicios.service.exception.SesionActivaException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
+import com.proyecto.servicios.service.seguridad.CodigoCorreoService.EnvioPreparado;
 import com.proyecto.servicios.service.seguridad.CodigoCorreoService;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -63,6 +66,7 @@ public class AuthServiceImpl implements AuthService {
     private final SegundoFactorService segundoFactorService;
     private final BandejaCorreo bandejaCorreo;
     private final SegundoFactorProperties propiedades;
+    private final TransactionTemplate transacciones;
     private final Clock clock;
     /**
      * Hash contra el que se compara cuando el correo no existe, para que la respuesta tarde lo mismo
@@ -79,6 +83,7 @@ public class AuthServiceImpl implements AuthService {
                            SegundoFactorService segundoFactorService,
                            BandejaCorreo bandejaCorreo,
                            SegundoFactorProperties propiedades,
+                           PlatformTransactionManager transactionManager,
                            Clock clock) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
@@ -89,6 +94,7 @@ public class AuthServiceImpl implements AuthService {
         this.segundoFactorService = segundoFactorService;
         this.bandejaCorreo = bandejaCorreo;
         this.propiedades = propiedades;
+        this.transacciones = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.hashFicticio = passwordEncoder.encode(UUID.randomUUID().toString());
     }
@@ -111,11 +117,7 @@ public class AuthServiceImpl implements AuthService {
         Usuario usuario = encontrado.get();
         verificarActivo(usuario);
         OffsetDateTime ahora = OffsetDateTime.now(clock);
-        if (desafios.sumarIntentosFallidos(usuario.getId(), ahora.minus(VENTANA_FALLOS_SEGUNDO_FACTOR))
-                >= MAX_FALLOS_SEGUNDO_FACTOR) {
-            log.warn("Inicio de sesión rechazado para el usuario id={}: demasiados códigos incorrectos", usuario.getId());
-            throw new DemasiadosIntentosException(VENTANA_FALLOS_SEGUNDO_FACTOR.toSeconds());
-        }
+        verificarLimiteDeFallos(usuario.getId(), ahora);
         controlIntentosLogin.reiniciar(correo);
         DesafioAutenticacion desafio = desafios.save(DesafioAutenticacion.crear(usuario, request.plataforma(),
                 request.dispositivo(), ahora, propiedades.vigenciaDesafio()));
@@ -124,10 +126,21 @@ public class AuthServiceImpl implements AuthService {
                 propiedades.vigenciaDesafio().toSeconds(), NormalizadorTexto.enmascararCorreo(usuario.getCorreo()));
     }
 
+    /**
+     * Sin transacción alrededor del proveedor: el código se prepara y se reserva en una transacción corta,
+     * se entrega sin retener conexión ni bloqueo, y si el proveedor falla otra transacción corta lo anula.
+     */
     @Override
-    @Transactional
     public EnvioCodigoResponse enviarCodigoCorreo(DesafioRequest request) {
-        return codigoCorreoService.enviar(desafioPendiente(request.desafio()));
+        EnvioPreparado envio = transacciones.execute(estado ->
+                codigoCorreoService.preparar(desafioPendiente(request.desafio())));
+        try {
+            return codigoCorreoService.entregar(envio);
+        } catch (RuntimeException e) {
+            transacciones.executeWithoutResult(estado ->
+                    codigoCorreoService.anular(envio, desafios.bloquear(envio.desafioId()).orElse(null)));
+            throw e;
+        }
     }
 
     /** Los fallos y el desafío verificado se guardan aunque la respuesta sea un error. */
@@ -137,6 +150,10 @@ public class AuthServiceImpl implements AuthService {
     public LoginResponse verificarSegundoFactor(SegundoFactorRequest request) {
         DesafioAutenticacion desafio = desafioPendiente(request.desafio());
         Usuario usuario = desafio.getUsuario();
+        // El límite es del usuario, no del desafío: con el usuario bloqueado, los intentos en desafíos
+        // distintos se atienden de uno en uno y cada uno ve los fallos de los anteriores.
+        usuarioRepository.bloquearPorId(usuario.getId()).orElseThrow(DesafioInvalidoException::new);
+        verificarLimiteDeFallos(usuario.getId(), OffsetDateTime.now(clock));
         boolean correcto = switch (request.metodo()) {
             case CORREO -> codigoCorreoService.verificar(desafio, request.codigo());
             case TOTP -> segundoFactorService.totpActivo(usuario.getId())
@@ -213,6 +230,15 @@ public class AuthServiceImpl implements AuthService {
         }
         verificarActivo(desafio.getUsuario());
         return desafio;
+    }
+
+    /** @throws DemasiadosIntentosException si el usuario acumula demasiados códigos incorrectos en la ventana */
+    private void verificarLimiteDeFallos(Integer usuarioId, OffsetDateTime ahora) {
+        if (desafios.sumarIntentosFallidos(usuarioId, ahora.minus(VENTANA_FALLOS_SEGUNDO_FACTOR))
+                >= MAX_FALLOS_SEGUNDO_FACTOR) {
+            log.warn("Segundo factor rechazado para el usuario id={}: demasiados códigos incorrectos", usuarioId);
+            throw new DemasiadosIntentosException(VENTANA_FALLOS_SEGUNDO_FACTOR.toSeconds());
+        }
     }
 
     private static void verificarActivo(Usuario usuario) {

@@ -60,6 +60,10 @@ public class SesionServiceImpl implements SesionService {
         // Serializa dos inicios simultáneos del mismo usuario (web y móvil al mismo tiempo).
         Usuario bloqueado = usuarioRepository.bloquearPorId(usuario.getId())
                 .orElseThrow(() -> new UsuarioNoEncontradoException("id " + usuario.getId()));
+        // La entidad pudo cargarse antes del bloqueo: una baja que terminó mientras tanto se lee de la base.
+        if (!usuarioRepository.activoPorId(bloqueado.getId()).orElse(false)) {
+            throw new UsuarioInactivoException();
+        }
         OffsetDateTime ahora = ahora();
 
         Sesion reemplazada = null;

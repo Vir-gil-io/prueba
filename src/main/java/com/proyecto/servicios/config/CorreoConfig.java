@@ -18,7 +18,11 @@ import java.time.Duration;
 @Configuration
 public class CorreoConfig {
 
-    private static final Duration TIMEOUT_CONEXION = Duration.ofSeconds(5);
+    /**
+     * Con la lectura por omisión ({@code correo.brevo.timeout}, 6 s) un proveedor que no contesta se
+     * abandona en 9 s como máximo: el código por correo responde 503 antes de 10 s.
+     */
+    private static final Duration TIMEOUT_CONEXION = Duration.ofSeconds(3);
 
     @Bean
     public NotificadorCorreo notificadorCorreo(CorreoProperties propiedades, ObjectMapper json, Clock clock) {

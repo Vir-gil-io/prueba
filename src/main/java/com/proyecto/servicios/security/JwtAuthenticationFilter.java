@@ -18,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Autentica la petición con el header {@code Authorization: Bearer <jwt>} y la sesión del claim
@@ -39,6 +40,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     /** El latido del cliente consulta la sesión sin mantenerla viva. */
     public static final String RUTA_LATIDO = "/auth/sesion/consulta";
+    /** El BFF renueva el token por su cuenta (también desde el latido): tampoco es actividad del usuario. */
+    public static final String RUTA_RENOVACION = "/auth/sesion/renovacion";
+
+    private static final Set<String> RUTAS_SIN_ACTIVIDAD = Set.of(RUTA_LATIDO, RUTA_RENOVACION);
 
     private static final String PREFIJO_BEARER = "Bearer ";
 
@@ -65,7 +70,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             JwtService.TokenLeido leido = jwtService.leer(token);
             UsuarioAutenticado usuario = sesionService.validarAcceso(leido.usuarioId(), leido.sid(),
-                    !RUTA_LATIDO.equals(request.getRequestURI()));
+                    !RUTAS_SIN_ACTIVIDAD.contains(request.getRequestURI()));
 
             UsernamePasswordAuthenticationToken autenticacion =
                     UsernamePasswordAuthenticationToken.authenticated(usuario, null,

@@ -33,4 +33,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer>, JpaS
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Usuario u where u.id = :id")
     Optional<Usuario> bloquearPorId(@Param("id") Integer id);
+
+    /** Estado actual en la base, aunque la entidad ya esté cargada (y desactualizada) en la transacción. */
+    @Query("select u.activo from Usuario u where u.id = :id")
+    Optional<Boolean> activoPorId(@Param("id") Integer id);
 }

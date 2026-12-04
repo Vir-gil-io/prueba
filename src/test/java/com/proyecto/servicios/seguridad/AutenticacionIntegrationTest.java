@@ -201,6 +201,26 @@ class AutenticacionIntegrationTest extends PruebaIntegracion {
     }
 
     @Test
+    void elCodigoSeEnviaFueraDeLaTransaccionYUnEnvioFallidoConservaElCodigoAnterior() throws Exception {
+        String desafio = desafio(new LoginRequest(DatosPrueba.CORREO, DatosPrueba.PASSWORD));
+        mvc.perform(json(post("/auth/segundo-factor/codigo-correo"), new DesafioRequest(desafio)))
+                .andExpect(status().isOk());
+        String codigo = buzon.ultimoCodigoPara(DatosPrueba.CORREO);
+        assertThat(buzon.huboEnvioDentroDeTransaccion()).isFalse();
+
+        buzon.fallarSiguienteEnvio();
+        mvc.perform(json(post("/auth/segundo-factor/codigo-correo"), new DesafioRequest(desafio)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.tipo").value("CORREO_NO_DISPONIBLE"));
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM envios_codigo_correo WHERE usuario_id = ?",
+                Integer.class, usuarioIdDe(DatosPrueba.CORREO))).isEqualTo(1);
+        mvc.perform(json(post("/auth/segundo-factor"), new SegundoFactorRequest(desafio, MetodoSegundoFactor.CORREO, codigo)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.token").isNotEmpty());
+    }
+
+    @Test
     void codigoIncorrectoResponde401YCincoFallosBloquean429() throws Exception {
         String desafio = desafioConCodigo(new LoginRequest(DatosPrueba.CORREO, DatosPrueba.PASSWORD));
         String correcto = buzon.ultimoCodigoPara(DatosPrueba.CORREO);

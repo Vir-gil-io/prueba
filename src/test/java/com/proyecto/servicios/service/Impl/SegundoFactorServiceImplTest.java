@@ -1,6 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.proyecto.servicios.config.SegundoFactorProperties;
+import com.proyecto.servicios.config.SeguridadProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.CodigoRecuperacion;
 import com.proyecto.servicios.entity.seguridad.SegundoFactorTotp;
@@ -14,6 +15,7 @@ import com.proyecto.servicios.onboarding.DatosPrueba;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.repositorys.seguridad.CodigoRecuperacionRepository;
 import com.proyecto.servicios.repositorys.seguridad.SegundoFactorTotpRepository;
+import com.proyecto.servicios.security.ControlIntentosLogin;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.correo.BandejaCorreo;
@@ -83,8 +85,13 @@ class SegundoFactorServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        SeguridadProperties seguridad = new SeguridadProperties(
+                new SeguridadProperties.Jwt("clave-de-pruebas-de-al-menos-32-bytes!!", Duration.ofMinutes(15), "pruebas"),
+                new SeguridadProperties.Login(3, Duration.ofMinutes(15)),
+                new SeguridadProperties.Cors(List.of()),
+                4, new SeguridadProperties.EjecutivoInicial("", ""));
         service = new SegundoFactorServiceImpl(totps, codigos, usuarios, sesionService, bandejaCorreo, secretos,
-                new GeneradorCodigos(), propiedades, reloj);
+                new GeneradorCodigos(), new ControlIntentosLogin(seguridad, reloj), propiedades, reloj);
         lenient().when(usuarios.getReferenceById(20)).thenReturn(usuario);
         lenient().when(totps.save(any())).then(returnsFirstArg());
         lenient().when(totps.bloquear(20)).thenReturn(Optional.empty());

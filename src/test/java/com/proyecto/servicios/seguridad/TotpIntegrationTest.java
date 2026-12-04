@@ -62,6 +62,47 @@ class TotpIntegrationTest extends PruebaIntegracion {
     }
 
     @Test
+    void losFallosRepartidosEnVariosDesafiosAgotanElLimiteDelUsuario() throws Exception {
+        String token = iniciarSesion(DatosPrueba.CORREO, DatosPrueba.PASSWORD);
+        byte[] secreto = activarTotp(token);
+        List<String> desafios = List.of(desafio(), desafio(), desafio());
+        String incorrecto = codigoIncorrecto(secreto);
+
+        for (String desafio : desafios.subList(0, 2)) {
+            for (int intento = 0; intento < 5; intento++) {
+                mvc.perform(json(post("/auth/segundo-factor"), new SegundoFactorRequest(desafio, MetodoSegundoFactor.TOTP, incorrecto)))
+                        .andExpect(status().is4xxClientError());
+            }
+        }
+
+        mvc.perform(json(post("/auth/segundo-factor"),
+                        new SegundoFactorRequest(desafios.get(2), MetodoSegundoFactor.TOTP, codigo(secreto, 1))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.tipo").value("DEMASIADOS_INTENTOS"));
+    }
+
+    @Test
+    void desactivarConCodigosIncorrectosSeBloqueaAunqueDespuesLlegueElCorrecto() throws Exception {
+        String token = iniciarSesion(DatosPrueba.CORREO, DatosPrueba.PASSWORD);
+        byte[] secreto = activarTotp(token);
+        String incorrecto = codigoIncorrecto(secreto);
+
+        for (int intento = 0; intento < 3; intento++) {
+            mvc.perform(json(conToken(post("/auth/totp/desactivacion"), token), new CodigoTotpRequest(incorrecto)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.tipo").value("CODIGO_INCORRECTO"));
+        }
+
+        mvc.perform(json(conToken(post("/auth/totp/desactivacion"), token), new CodigoTotpRequest(codigo(secreto, 1))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.tipo").value("DEMASIADOS_INTENTOS"));
+        mvc.perform(json(conToken(post("/auth/recuperacion/regeneracion"), token), new CodigoTotpRequest(codigo(secreto, 1))))
+                .andExpect(status().isTooManyRequests());
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM segundo_factor_totp WHERE usuario_id = ?",
+                Integer.class, usuarioIdDe(DatosPrueba.CORREO))).isEqualTo(1);
+    }
+
+    @Test
     void elSecretoNoSeGuardaEnClaroYEnrolarDosVecesConTotpActivoFalla() throws Exception {
         String token = iniciarSesion(DatosPrueba.CORREO, DatosPrueba.PASSWORD);
         byte[] secreto = activarTotp(token);
@@ -148,5 +189,16 @@ class TotpIntegrationTest extends PruebaIntegracion {
 
     private static String codigo(byte[] secreto, int desplazamiento) {
         return String.format("%06d", Totp.codigo(secreto, Totp.paso(Instant.now()) + desplazamiento));
+    }
+
+    /** Un código que no coincide con ningún paso de la ventana aceptada (anterior, actual y dos siguientes). */
+    private static String codigoIncorrecto(byte[] secreto) {
+        List<String> validos = List.of(codigo(secreto, -1), codigo(secreto, 0), codigo(secreto, 1), codigo(secreto, 2));
+        for (int candidato = 0; ; candidato++) {
+            String codigo = String.format("%06d", candidato);
+            if (!validos.contains(codigo)) {
+                return codigo;
+            }
+        }
     }
 }

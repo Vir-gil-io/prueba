@@ -74,6 +74,7 @@ class SesionServiceImplTest {
     @Test
     void iniciarSinSesionPreviaCreaSesionActiva() {
         when(usuarioRepository.bloquearPorId(20)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.activoPorId(20)).thenReturn(Optional.of(true));
         when(sesionRepository.findByUsuarioActivoId(20)).thenReturn(Optional.empty());
 
         SesionIniciada iniciada = service.iniciar(usuario, Plataforma.WEB, "Chrome en Windows");
@@ -94,6 +95,7 @@ class SesionServiceImplTest {
     void iniciarReemplazaLaSesionActiva() {
         Sesion anterior = sesionActiva(Plataforma.MOVIL, AHORA.minusMinutes(5));
         when(usuarioRepository.bloquearPorId(20)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.activoPorId(20)).thenReturn(Optional.of(true));
         when(sesionRepository.findByUsuarioActivoId(20)).thenReturn(Optional.of(anterior));
 
         SesionIniciada iniciada = service.iniciar(usuario, Plataforma.WEB, "Chrome en Windows");

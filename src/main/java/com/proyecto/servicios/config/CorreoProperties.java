@@ -35,12 +35,13 @@ public record CorreoProperties(
     /**
      * @param apiKey  llave de la API de Brevo; vacía = el correo no está disponible (503)
      * @param url     endpoint de envío transaccional
-     * @param timeout tiempo máximo de lectura de la respuesta
+     * @param timeout tiempo máximo de lectura de la respuesta; sumado a los 3 s de conexión debe quedar
+     *                por debajo de 10 s
      */
     public record Brevo(
             @DefaultValue("") String apiKey,
             @NotBlank @DefaultValue("https://api.brevo.com/v3/smtp/email") String url,
-            @NotNull @DefaultValue("10s") Duration timeout) {
+            @NotNull @DefaultValue("6s") Duration timeout) {
 
         @Override
         public String toString() {

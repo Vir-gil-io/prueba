@@ -35,6 +35,7 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -72,11 +73,12 @@ class CodigoCorreoServiceTest {
                 propiedades.vigenciaDesafio());
         lenient().when(envios.findFirstByUsuarioIdOrderByFechaEnvioDesc(20)).thenReturn(Optional.empty());
         lenient().when(notificador.enviar(any())).thenReturn("id-proveedor");
+        lenient().when(envios.save(any())).then(returnsFirstArg());
     }
 
     @Test
     void enviarGuardaSoloElHmacDelCodigo() {
-        EnvioCodigoResponse respuesta = service.enviar(desafio);
+        EnvioCodigoResponse respuesta = enviar();
 
         String codigo = codigoEnviado(1);
         assertThat(desafio.getCodigoCorreoHmac()).hasSize(44).doesNotContain(codigo);
@@ -91,7 +93,7 @@ class CodigoCorreoServiceTest {
         when(envios.findFirstByUsuarioIdOrderByFechaEnvioDesc(20))
                 .thenReturn(Optional.of(new EnvioCodigoCorreo(20, OffsetDateTime.now(reloj).minusSeconds(20))));
 
-        assertThatThrownBy(() -> service.enviar(desafio))
+        assertThatThrownBy(() -> enviar())
                 .isInstanceOfSatisfying(EsperaReenvioException.class,
                         e -> assertThat(e.getSegundosEspera()).isEqualTo(40));
         verify(notificador, never()).enviar(any());
@@ -101,21 +103,37 @@ class CodigoCorreoServiceTest {
     void sextoEnvioEnUnaHoraLanzaLimiteEnvios() {
         when(envios.countByUsuarioIdAndFechaEnvioAfter(eq(20), any())).thenReturn(5L);
 
-        assertThatThrownBy(() -> service.enviar(desafio)).isInstanceOf(LimiteEnviosException.class);
+        assertThatThrownBy(() -> enviar()).isInstanceOf(LimiteEnviosException.class);
         verify(notificador, never()).enviar(any());
     }
 
     @Test
-    void falloDelProveedorNoRegistraElEnvio() {
-        when(notificador.enviar(any())).thenThrow(new CorreoNoDisponibleException());
+    void prepararReservaElEnvioAntesDeEntregarYNoLlamaAlProveedor() {
+        service.preparar(desafio);
 
-        assertThatThrownBy(() -> service.enviar(desafio)).isInstanceOf(CorreoNoDisponibleException.class);
-        verify(envios, never()).save(any());
+        verify(envios).save(any(EnvioCodigoCorreo.class));
+        verify(notificador, never()).enviar(any());
+    }
+
+    @Test
+    void anularUnEnvioQueElProveedorRechazoLiberaElLimiteYRestauraElCodigoAnterior() {
+        enviar();
+        String anterior = codigoEnviado(1);
+        reloj.avanzar(Duration.ofSeconds(61));
+        when(notificador.enviar(any())).thenThrow(new CorreoNoDisponibleException());
+        CodigoCorreoService.EnvioPreparado fallido = service.preparar(desafio);
+
+        assertThatThrownBy(() -> service.entregar(fallido)).isInstanceOf(CorreoNoDisponibleException.class);
+        service.anular(fallido, desafio);
+
+        verify(envios).deleteById(fallido.envioId());
+        assertThat(service.verificar(desafio, anterior)).isTrue();
+        assertThat(fallido.toString()).doesNotContain(fallido.codigo());
     }
 
     @Test
     void codigoCorrectoVerificaUnaSolaVez() {
-        service.enviar(desafio);
+        enviar();
         String codigo = codigoEnviado(1);
 
         assertThat(service.verificar(desafio, codigo)).isTrue();
@@ -124,7 +142,7 @@ class CodigoCorreoServiceTest {
 
     @Test
     void codigoUsadoNoSirveDosVeces() {
-        service.enviar(desafio);
+        enviar();
         String codigo = codigoEnviado(1);
         service.verificar(desafio, codigo);
 
@@ -133,10 +151,10 @@ class CodigoCorreoServiceTest {
 
     @Test
     void reenviarInvalidaElCodigoAnterior() {
-        service.enviar(desafio);
+        enviar();
         String primero = codigoEnviado(1);
         reloj.avanzar(Duration.ofSeconds(61));
-        service.enviar(desafio);
+        enviar();
         String segundo = codigoEnviado(2);
 
         if (!primero.equals(segundo)) {
@@ -147,7 +165,7 @@ class CodigoCorreoServiceTest {
 
     @Test
     void codigoVencidoNoVerifica() {
-        service.enviar(desafio);
+        enviar();
         String codigo = codigoEnviado(1);
         reloj.avanzar(Duration.ofMinutes(5).plusSeconds(1));
 
@@ -156,7 +174,7 @@ class CodigoCorreoServiceTest {
 
     @Test
     void codigoDeOtroDesafioNoVerifica() {
-        service.enviar(desafio);
+        enviar();
         String codigo = codigoEnviado(1);
         DesafioAutenticacion otro = DesafioAutenticacion.crear(desafio.getUsuario(), Plataforma.WEB, null,
                 OffsetDateTime.now(reloj), propiedades.vigenciaDesafio());
@@ -169,6 +187,10 @@ class CodigoCorreoServiceTest {
     @Test
     void sinCodigoEnviadoNadaVerifica() {
         assertThat(service.verificar(desafio, "123456")).isFalse();
+    }
+
+    private EnvioCodigoResponse enviar() {
+        return service.entregar(service.preparar(desafio));
     }
 
     /** Código del envío número {@code n} (1 = el primero). */

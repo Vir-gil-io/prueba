@@ -12,6 +12,7 @@ import com.proyecto.servicios.model.seguridad.ReinicioSegundoFactorRequest;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.repositorys.seguridad.CodigoRecuperacionRepository;
 import com.proyecto.servicios.repositorys.seguridad.SegundoFactorTotpRepository;
+import com.proyecto.servicios.security.ControlIntentosLogin;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.SegundoFactorService;
 import com.proyecto.servicios.service.SesionService;
@@ -44,6 +45,8 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
     static final String MOTIVO_REINICIO = "SEGUNDO_FACTOR_REINICIADO";
     private static final Pattern RECUPERACION_NORMALIZADA = Pattern.compile("^[A-Z0-9]{10}$");
     private static final int TAMANO_GRUPO = 4;
+    /** Prefijo de los fallos de TOTP en {@link ControlIntentosLogin}; no choca con un correo (no lleva ':'). */
+    private static final String CLAVE_INTENTOS = "totp:";
 
     private final SegundoFactorTotpRepository totps;
     private final CodigoRecuperacionRepository codigos;
@@ -52,6 +55,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
     private final BandejaCorreo bandejaCorreo;
     private final SecretosSegundoFactor secretos;
     private final GeneradorCodigos generador;
+    private final ControlIntentosLogin controlIntentos;
     private final SegundoFactorProperties propiedades;
     private final Clock clock;
 
@@ -62,6 +66,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
                                     BandejaCorreo bandejaCorreo,
                                     SecretosSegundoFactor secretos,
                                     GeneradorCodigos generador,
+                                    ControlIntentosLogin controlIntentos,
                                     SegundoFactorProperties propiedades,
                                     Clock clock) {
         this.totps = totps;
@@ -71,6 +76,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         this.bandejaCorreo = bandejaCorreo;
         this.secretos = secretos;
         this.generador = generador;
+        this.controlIntentos = controlIntentos;
         this.propiedades = propiedades;
         this.clock = clock;
     }
@@ -190,12 +196,20 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
     }
 
     /** TOTP activo del usuario con un código vigente; el código queda usado. */
+    /**
+     * TOTP activo y confirmado con un código. Los fallos se cuentan por usuario como en el login: con una
+     * sesión robada no se puede probar código tras código hasta desactivar la app o sacar códigos nuevos.
+     */
     private SegundoFactorTotp totpActivoConfirmado(Integer usuarioId, String codigo) {
+        String clave = CLAVE_INTENTOS + usuarioId;
+        controlIntentos.verificarPermitido(clave);
         SegundoFactorTotp totp = totps.bloquear(usuarioId).filter(SegundoFactorTotp::isActivo)
                 .orElseThrow(TotpNoActivoException::new);
         if (!aceptar(totp, codigo)) {
+            controlIntentos.registrarFallo(clave);
             throw new CodigoIncorrectoException();
         }
+        controlIntentos.reiniciar(clave);
         return totp;
     }
 

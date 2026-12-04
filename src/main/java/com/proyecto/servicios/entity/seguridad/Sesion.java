@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -24,8 +25,13 @@ import java.util.UUID;
 /**
  * Sesión de un usuario. El JWT lleva su {@code sid}; el filtro de seguridad la consulta en cada
  * petición, así que cerrarla o reemplazarla deja sin acceso al dispositivo de inmediato.
+ *
+ * <p>{@link DynamicUpdate}: cada UPDATE escribe solo las columnas que cambiaron. Así, una petición que
+ * solo registra actividad ({@code ultimo_uso}) no devuelve a ACTIVA una sesión que otra transacción cerró
+ * mientras tanto.</p>
  */
 @Entity
+@DynamicUpdate
 @Table(name = "sesiones")
 @Getter
 @Setter

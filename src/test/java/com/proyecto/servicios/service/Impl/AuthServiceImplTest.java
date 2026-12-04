@@ -23,6 +23,7 @@ import com.proyecto.servicios.service.SesionIniciada;
 import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.service.exception.CodigoInvalidoException;
+import com.proyecto.servicios.service.exception.CorreoNoDisponibleException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.service.exception.DesafioBloqueadoException;
@@ -40,6 +41,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -87,6 +89,8 @@ class AuthServiceImplTest {
     private SegundoFactorService segundoFactorService;
     @Mock
     private BandejaCorreo bandejaCorreo;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     private AuthServiceImpl service;
     private Usuario usuario;
@@ -95,10 +99,11 @@ class AuthServiceImplTest {
     void setUp() {
         service = new AuthServiceImpl(usuarioRepository, passwordEncoder, sesionService,
                 new ControlIntentosLogin(seguridad, reloj), desafios, codigoCorreoService, segundoFactorService,
-                bandejaCorreo, segundoFactor, reloj);
+                bandejaCorreo, segundoFactor, transactionManager, reloj);
         usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), passwordEncoder.encode(DatosPrueba.PASSWORD));
         lenient().when(usuarioRepository.findByCorreo(DatosPrueba.CORREO)).thenReturn(Optional.of(usuario));
         lenient().when(desafios.save(any())).then(returnsFirstArg());
+        lenient().when(usuarioRepository.bloquearPorId(usuario.getId())).thenReturn(Optional.of(usuario));
     }
 
     // ------------------------------------------------------------------ primer paso: contraseña
@@ -184,9 +189,25 @@ class AuthServiceImplTest {
     void enviarCodigoDeUnDesafioPendienteLoDelegaAlServicioDeCorreo() {
         DesafioAutenticacion desafio = desafioPendiente();
 
+        CodigoCorreoService.EnvioPreparado envio = envioPreparado(desafio);
+        when(codigoCorreoService.preparar(desafio)).thenReturn(envio);
+
         service.enviarCodigoCorreo(new DesafioRequest(desafio.getId()));
 
-        verify(codigoCorreoService).enviar(desafio);
+        verify(codigoCorreoService).entregar(envio);
+        verify(codigoCorreoService, never()).anular(any(), any());
+    }
+
+    @Test
+    void siElProveedorFallaElEnvioSeAnulaYElErrorLlegaAlCliente() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        CodigoCorreoService.EnvioPreparado envio = envioPreparado(desafio);
+        when(codigoCorreoService.preparar(desafio)).thenReturn(envio);
+        when(codigoCorreoService.entregar(envio)).thenThrow(new CorreoNoDisponibleException());
+
+        assertThatThrownBy(() -> service.enviarCodigoCorreo(new DesafioRequest(desafio.getId())))
+                .isInstanceOf(CorreoNoDisponibleException.class);
+        verify(codigoCorreoService).anular(envio, desafio);
     }
 
     @Test
@@ -400,6 +421,10 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> service.reemplazarSesion(new DesafioRequest(desafio.getId())))
                 .isInstanceOf(DesafioInvalidoException.class);
+    }
+
+    private static CodigoCorreoService.EnvioPreparado envioPreparado(DesafioAutenticacion desafio) {
+        return new CodigoCorreoService.EnvioPreparado(7L, desafio.getId(), 20, DatosPrueba.CORREO, "123456", null, null);
     }
 
     private DesafioAutenticacion desafioPendiente() {

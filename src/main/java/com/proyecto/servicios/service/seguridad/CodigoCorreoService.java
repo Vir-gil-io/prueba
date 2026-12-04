@@ -23,7 +23,10 @@ import java.time.OffsetDateTime;
 /**
  * Código de verificación por correo: 6 dígitos, válido 5 minutos y de un solo uso. Solo se guarda su
  * HMAC ligado al desafío, así que un código no sirve en otro desafío ni se puede leer de la base.
- * Corre dentro de la transacción de quien lo llama, con el desafío ya bloqueado.
+ *
+ * <p>El envío tiene tres pasos para no retener una conexión ni el bloqueo del desafío mientras el
+ * proveedor responde: {@link #preparar} (en una transacción corta, con el desafío bloqueado),
+ * {@link #entregar} (sin transacción) y, si el proveedor falla, {@link #anular} (otra transacción corta).</p>
  */
 @Slf4j
 @Service
@@ -57,28 +60,69 @@ public class CodigoCorreoService {
     }
 
     /**
-     * Genera un código nuevo (el anterior deja de servir) y lo envía. El envío cuenta para los límites
-     * solo si el proveedor lo aceptó.
+     * Código listo para enviarse. El código en claro solo vive en memoria hasta que se entrega; también se
+     * guarda el código anterior para restaurarlo si el proveedor no acepta el nuevo.
+     */
+    public record EnvioPreparado(Long envioId, String desafioId, Integer usuarioId, String correo, String codigo,
+                                 String hmacAnterior, OffsetDateTime expiraAnterior) {
+        @Override
+        public String toString() {
+            return "EnvioPreparado[envioId=" + envioId + ", usuarioId=" + usuarioId + "]";
+        }
+    }
+
+    /**
+     * Paso 1, dentro de la transacción de quien llama y con el desafío bloqueado: revisa la espera y el
+     * límite por hora, genera un código nuevo (el anterior deja de servir) y reserva el envío, que cuenta
+     * para los límites desde ahora. Así, otro envío simultáneo espera en lugar de mandar un segundo correo.
      *
      * @throws EsperaReenvioException si el último envío fue hace menos de la espera configurada
      * @throws LimiteEnviosException  si el usuario ya recibió el máximo de códigos en la última hora
-     * @throws com.proyecto.servicios.service.exception.CorreoNoDisponibleException si el proveedor falla
      */
-    public EnvioCodigoResponse enviar(DesafioAutenticacion desafio) {
+    public EnvioPreparado preparar(DesafioAutenticacion desafio) {
         Usuario usuario = desafio.getUsuario();
         OffsetDateTime ahora = OffsetDateTime.now(clock);
         verificarEspera(usuario.getId(), ahora);
         verificarLimitePorHora(usuario.getId(), ahora);
 
+        String hmacAnterior = desafio.getCodigoCorreoHmac();
+        OffsetDateTime expiraAnterior = desafio.getCodigoCorreoExpira();
         String codigo = generador.numerico(DIGITOS);
         desafio.setCodigoCorreoHmac(secretos.hmac(huella(desafio, codigo)));
         desafio.setCodigoCorreoExpira(ahora.plus(propiedades.vigenciaCodigoCorreo()));
-        notificador.enviar(plantillas.codigoVerificacion(usuario.getCorreo(), codigo,
+        EnvioCodigoCorreo envio = envios.save(new EnvioCodigoCorreo(usuario.getId(), ahora));
+        return new EnvioPreparado(envio.getId(), desafio.getId(), usuario.getId(), usuario.getCorreo(), codigo,
+                hmacAnterior, expiraAnterior);
+    }
+
+    /**
+     * Paso 2, sin transacción: entrega el código al proveedor.
+     *
+     * @throws com.proyecto.servicios.service.exception.CorreoNoDisponibleException si el proveedor falla
+     */
+    public EnvioCodigoResponse entregar(EnvioPreparado envio) {
+        notificador.enviar(plantillas.codigoVerificacion(envio.correo(), envio.codigo(),
                 propiedades.vigenciaCodigoCorreo()));
-        envios.save(new EnvioCodigoCorreo(usuario.getId(), ahora));
-        log.info("Código de verificación enviado al usuario id={}", usuario.getId());
+        log.info("Código de verificación enviado al usuario id={}", envio.usuarioId());
         return new EnvioCodigoResponse(propiedades.esperaReenvio().toSeconds(),
-                propiedades.vigenciaCodigoCorreo().toSeconds(), NormalizadorTexto.enmascararCorreo(usuario.getCorreo()));
+                propiedades.vigenciaCodigoCorreo().toSeconds(), NormalizadorTexto.enmascararCorreo(envio.correo()));
+    }
+
+    /**
+     * Paso 3, solo si el proveedor falló, en una transacción con el desafío bloqueado: el envío deja de
+     * contar para los límites (se puede reintentar de inmediato) y vuelve a servir el código anterior,
+     * salvo que otro envío ya lo haya reemplazado.
+     *
+     * @param desafio el desafío bloqueado, o {@code null} si ya no existe
+     */
+    public void anular(EnvioPreparado envio, DesafioAutenticacion desafio) {
+        envios.deleteById(envio.envioId());
+        if (desafio != null && secretos.hmac(huella(desafio, envio.codigo())).equals(desafio.getCodigoCorreoHmac())) {
+            desafio.setCodigoCorreoHmac(envio.hmacAnterior());
+            desafio.setCodigoCorreoExpira(envio.expiraAnterior());
+        }
+        log.warn("El proveedor no aceptó el código del usuario id={}; el envío no cuenta para los límites",
+                envio.usuarioId());
     }
 
     /** {@code true} si el código es el último enviado y sigue vigente; al coincidir deja de servir. */

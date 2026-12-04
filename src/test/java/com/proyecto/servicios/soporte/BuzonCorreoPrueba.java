@@ -3,6 +3,7 @@ package com.proyecto.servicios.soporte;
 import com.proyecto.servicios.service.correo.MensajeCorreo;
 import com.proyecto.servicios.service.correo.NotificadorCorreo;
 import com.proyecto.servicios.service.exception.CorreoNoDisponibleException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,9 +21,13 @@ public class BuzonCorreoPrueba implements NotificadorCorreo {
 
     private final List<MensajeCorreo> mensajes = new ArrayList<>();
     private int fallosPendientes;
+    private boolean envioDentroDeTransaccion;
 
     @Override
     public synchronized String enviar(MensajeCorreo mensaje) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            envioDentroDeTransaccion = true;
+        }
         if (fallosPendientes > 0) {
             fallosPendientes--;
             throw new CorreoNoDisponibleException();
@@ -52,8 +57,17 @@ public class BuzonCorreoPrueba implements NotificadorCorreo {
         throw new IllegalStateException("No hay códigos enviados a " + correo);
     }
 
+    /**
+     * {@code true} si algún envío ocurrió con una transacción de base de datos abierta: mientras el
+     * proveedor responde no se debe retener una conexión ni el bloqueo del desafío.
+     */
+    public synchronized boolean huboEnvioDentroDeTransaccion() {
+        return envioDentroDeTransaccion;
+    }
+
     public synchronized void limpiar() {
         mensajes.clear();
         fallosPendientes = 0;
+        envioDentroDeTransaccion = false;
     }
 }
