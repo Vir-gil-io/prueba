@@ -392,6 +392,19 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
     }
 
     @Test
+    void catalogosDePaisesYEstadosSonPublicos() throws Exception {
+        mvc.perform(post("/catalogos/paises/consulta"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(0))
+                .andExpect(jsonPath("$.datos[0].codigo").value("MX"))
+                .andExpect(jsonPath("$.datos[0].nombre").value("México"));
+        mvc.perform(post("/catalogos/estados/consulta"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.length()").value(32))
+                .andExpect(jsonPath("$.datos[8].codigoCurp").value("DF"));
+    }
+
+    @Test
     void sincronizarCatalogoRequiereEjecutivo() throws Exception {
         mvc.perform(post("/productos/gestopago/sincronizar")).andExpect(status().isUnauthorized());
 
@@ -463,7 +476,7 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
                 incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
             }
         }
-        assertThat(revisados).as("endpoints propios revisados").hasSize(34)
+        assertThat(revisados).as("endpoints propios revisados").hasSize(36)
                 .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos",
                         "PagoServicioController.pagar", "PagoServicioController.consultar", "PagoServicioController.verificar");
         assertThat(incumplimientos).isEmpty();

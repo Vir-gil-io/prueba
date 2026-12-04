@@ -29,7 +29,7 @@ import java.util.List;
 
 /**
  * Seguridad de la API: sin sesiones (JWT en cada petición), denegar por defecto y abrir solo lo
- * indispensable: login, alta de clientes, catálogo de productos, documentación y salud.
+ * indispensable: login, alta de clientes, catálogos de productos, países y estados, documentación y salud.
  *
  * <p>Autorización en dos niveles: aquí, por rol y ruta (lo que solo hace un {@link Rol#EJECUTIVO} o un
  * {@link Rol#CLIENTE}); en los servicios, por dueño del dato (un cliente solo ve y modifica lo suyo).</p>
@@ -83,6 +83,8 @@ public class SeguridadConfig {
                         // que GestoPago permite a getProductList.do.
                         .requestMatchers(HttpMethod.POST, "/productos/gestopago/sincronizar").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
+                        // Catálogos fijos (países y estados) que el formulario de registro necesita sin sesión.
+                        .requestMatchers(HttpMethod.POST, "/catalogos/**").permitAll()
                         // Administración: abrir cuentas (con saldo inicial), cambiar su estatus, crear usuarios
                         // y el módulo de personas. Un cliente no puede darse saldo ni desbloquear su cuenta.
                         .requestMatchers(HttpMethod.POST, "/cuentas").hasRole(Rol.EJECUTIVO.name())

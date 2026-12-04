@@ -169,6 +169,20 @@ class ValidacionesRegistroTest {
                 .containsKey("ingresoMensual");
     }
 
+    /** Nombres reales del catálogo de países (CLDR es-MX) con guion, apóstrofo tipográfico o paréntesis. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Côte d’Ivoire", "Guinea-Bisáu", "Myanmar (Birmania)", "Timor-Leste", "O'Higgins"})
+    void nacionalidadConGuionApostrofoOParentesisEsValida(String nacionalidad) {
+        assertThat(erroresDe(personalesDeNacionalidad(nacionalidad))).doesNotContainKey("nacionalidad");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Mexicana 2", "País 123"})
+    void nacionalidadConDigitosEsInvalida(String nacionalidad) {
+        assertThat(erroresDe(personalesDeNacionalidad(nacionalidad))).containsEntry("nacionalidad",
+                "solo puede contener letras, espacios, puntos, guiones, apóstrofos y paréntesis");
+    }
+
     @Test
     void textoLibreRechazaMarcado() {
         DomicilioDto domicilio = new DomicilioDto("<script>", "1", null, "Centro", "Municipio", "Estado", "03100", "México");
@@ -197,6 +211,11 @@ class ValidacionesRegistroTest {
     private static DatosPersonalesDto personales(String nombre, LocalDate fechaNacimiento, String curp, String rfc) {
         return new DatosPersonalesDto(nombre, null, "Pérez", "López", fechaNacimiento, curp, rfc,
                 Sexo.H, "Mexicana", EstadoCivil.SOLTERO);
+    }
+
+    private static DatosPersonalesDto personalesDeNacionalidad(String nacionalidad) {
+        return new DatosPersonalesDto("José", null, "Pérez", "López", LocalDate.of(1990, 5, 15), DatosPrueba.CURP,
+                DatosPrueba.RFC, Sexo.H, nacionalidad, EstadoCivil.SOLTERO);
     }
 
     private static Map<String, String> erroresDe(Object objeto) {
