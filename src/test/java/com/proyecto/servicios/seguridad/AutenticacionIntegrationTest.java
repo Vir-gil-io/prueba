@@ -1,5 +1,7 @@
 package com.proyecto.servicios.seguridad;
 
+import com.proyecto.servicios.service.correo.MensajeCorreo;
+import com.proyecto.servicios.service.correo.EnvioBandejaCorreo;
 import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.enums.MetodoSegundoFactor;
 import com.proyecto.servicios.enums.Plataforma;
@@ -36,6 +38,8 @@ class AutenticacionIntegrationTest extends PruebaIntegracion {
 
     @Autowired
     private AuthService authService;
+    @Autowired
+    private EnvioBandejaCorreo envioBandejaCorreo;
 
     @BeforeEach
     void registrar() throws Exception {
@@ -54,6 +58,22 @@ class AutenticacionIntegrationTest extends PruebaIntegracion {
         String token = iniciarSesion(DatosPrueba.CORREO, DatosPrueba.PASSWORD);
 
         mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{}"), token)).andExpect(status().isOk());
+    }
+
+    @Test
+    void cadaInicioDeSesionDejaUnAvisoDeAccesoQueLaBandejaEnvia() throws Exception {
+        iniciarSesion(DatosPrueba.CORREO, DatosPrueba.PASSWORD);
+        Integer usuarioId = usuarioIdDe(DatosPrueba.CORREO);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notificaciones_correo "
+                + "WHERE tipo = 'AVISO_ACCESO' AND usuario_id = ?", Integer.class, usuarioId)).isEqualTo(1);
+
+        assertThat(envioBandejaCorreo.procesar()).isEqualTo(1);
+        assertThat(buzon.mensajesPara(DatosPrueba.CORREO)).extracting(MensajeCorreo::asunto)
+                .contains("Nuevo inicio de sesión en Ventanilla");
+        assertThat(jdbcTemplate.queryForObject("SELECT estatus FROM notificaciones_correo WHERE usuario_id = ?",
+                String.class, usuarioId)).isEqualTo("ENVIADA");
+        assertThat(envioBandejaCorreo.procesar()).isZero();
     }
 
     @Test

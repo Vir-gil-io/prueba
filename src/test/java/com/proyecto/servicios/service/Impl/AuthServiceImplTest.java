@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service.Impl;
 
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.config.SeguridadProperties;
 import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
@@ -84,6 +85,8 @@ class AuthServiceImplTest {
     private CodigoCorreoService codigoCorreoService;
     @Mock
     private SegundoFactorService segundoFactorService;
+    @Mock
+    private BandejaCorreo bandejaCorreo;
 
     private AuthServiceImpl service;
     private Usuario usuario;
@@ -92,7 +95,7 @@ class AuthServiceImplTest {
     void setUp() {
         service = new AuthServiceImpl(usuarioRepository, passwordEncoder, sesionService,
                 new ControlIntentosLogin(seguridad, reloj), desafios, codigoCorreoService, segundoFactorService,
-                segundoFactor, reloj);
+                bandejaCorreo, segundoFactor, reloj);
         usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), passwordEncoder.encode(DatosPrueba.PASSWORD));
         lenient().when(usuarioRepository.findByCorreo(DatosPrueba.CORREO)).thenReturn(Optional.of(usuario));
         lenient().when(desafios.save(any())).then(returnsFirstArg());
@@ -221,6 +224,7 @@ class AuthServiceImplTest {
         assertThat(respuesta).isSameAs(emitido);
         assertThat(desafio.getEstatus()).isEqualTo(EstatusDesafio.CONSUMIDO);
         assertThat(desafio.getMetodoVerificado()).isEqualTo(MetodoSegundoFactor.CORREO);
+        verify(bandejaCorreo).encolarAvisoAcceso(any(Sesion.class), eq(MetodoSegundoFactor.CORREO));
     }
 
     @Test
@@ -236,6 +240,7 @@ class AuthServiceImplTest {
                         e -> assertThat(e.getSesion().plataforma()).isEqualTo(Plataforma.MOVIL));
         assertThat(desafio.getEstatus()).isEqualTo(EstatusDesafio.VERIFICADO);
         verify(sesionService, never()).iniciar(any(), any(), any());
+        verifyNoInteractions(bandejaCorreo);
     }
 
     @Test
@@ -297,6 +302,7 @@ class AuthServiceImplTest {
                 new SegundoFactorRequest(desafio.getId(), MetodoSegundoFactor.TOTP, CODIGO))).isSameAs(emitido);
         assertThat(desafio.getMetodoVerificado()).isEqualTo(MetodoSegundoFactor.TOTP);
         verifyNoInteractions(codigoCorreoService);
+        verify(bandejaCorreo).encolarAvisoAcceso(any(Sesion.class), eq(MetodoSegundoFactor.TOTP));
     }
 
     @Test

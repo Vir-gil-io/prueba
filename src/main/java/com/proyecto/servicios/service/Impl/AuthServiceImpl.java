@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service.Impl;
 
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.DesafioAutenticacion;
@@ -60,6 +61,7 @@ public class AuthServiceImpl implements AuthService {
     private final DesafioAutenticacionRepository desafios;
     private final CodigoCorreoService codigoCorreoService;
     private final SegundoFactorService segundoFactorService;
+    private final BandejaCorreo bandejaCorreo;
     private final SegundoFactorProperties propiedades;
     private final Clock clock;
     /**
@@ -75,6 +77,7 @@ public class AuthServiceImpl implements AuthService {
                            DesafioAutenticacionRepository desafios,
                            CodigoCorreoService codigoCorreoService,
                            SegundoFactorService segundoFactorService,
+                           BandejaCorreo bandejaCorreo,
                            SegundoFactorProperties propiedades,
                            Clock clock) {
         this.usuarioRepository = usuarioRepository;
@@ -84,6 +87,7 @@ public class AuthServiceImpl implements AuthService {
         this.desafios = desafios;
         this.codigoCorreoService = codigoCorreoService;
         this.segundoFactorService = segundoFactorService;
+        this.bandejaCorreo = bandejaCorreo;
         this.propiedades = propiedades;
         this.clock = clock;
         this.hashFicticio = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -192,6 +196,7 @@ public class AuthServiceImpl implements AuthService {
         desafio.consumir();
         SesionIniciada iniciada = sesionService.iniciar(desafio.getUsuario(), desafio.getPlataforma(),
                 desafio.getDescripcionDispositivo());
+        bandejaCorreo.encolarAvisoAcceso(iniciada.sesion(), desafio.getMetodoVerificado());
         log.info("Inicio de sesión correcto del usuario id={} con {}", desafio.getUsuario().getId(),
                 desafio.getMetodoVerificado());
         return sesionService.emitirToken(iniciada.sesion());

@@ -1,5 +1,9 @@
 package com.proyecto.servicios.service.Impl;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
+import com.proyecto.servicios.enums.EventoSeguridad;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.CodigoRecuperacion;
@@ -70,13 +74,18 @@ class SegundoFactorServiceImplTest {
     private UsuarioRepository usuarios;
     @Mock
     private SesionService sesionService;
+    @Mock
+    private BandejaCorreo bandejaCorreo;
+
+    private final Usuario usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), "hash");
 
     private SegundoFactorServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new SegundoFactorServiceImpl(totps, codigos, usuarios, sesionService, secretos,
+        service = new SegundoFactorServiceImpl(totps, codigos, usuarios, sesionService, bandejaCorreo, secretos,
                 new GeneradorCodigos(), propiedades, reloj);
+        lenient().when(usuarios.getReferenceById(20)).thenReturn(usuario);
         lenient().when(totps.save(any())).then(returnsFirstArg());
         lenient().when(totps.bloquear(20)).thenReturn(Optional.empty());
     }
@@ -121,6 +130,7 @@ class SegundoFactorServiceImplTest {
         assertThat(totp.isActivo()).isTrue();
         assertThat(totp.getUltimoPasoUsado()).isEqualTo(Totp.paso(reloj.instant()));
         verify(codigos).borrarDe(20);
+        verify(bandejaCorreo).encolarAvisoSeguridad(usuario, EventoSeguridad.TOTP_ACTIVADO);
     }
 
     @Test
@@ -132,6 +142,7 @@ class SegundoFactorServiceImplTest {
                 .isInstanceOf(CodigoIncorrectoException.class);
         assertThat(guardado().isActivo()).isFalse();
         verify(codigos, never()).saveAll(anyList());
+        verifyNoInteractions(bandejaCorreo);
     }
 
     @Test
@@ -159,6 +170,7 @@ class SegundoFactorServiceImplTest {
 
         assertThat(service.usarCodigoRecuperacion(20, primero.toLowerCase().replace("-", " "))).isTrue();
         assertThat(service.usarCodigoRecuperacion(20, primero)).isFalse();
+        verify(bandejaCorreo, times(1)).encolarAvisoSeguridad(usuario, EventoSeguridad.CODIGO_RECUPERACION_USADO);
     }
 
     @Test
@@ -177,6 +189,7 @@ class SegundoFactorServiceImplTest {
 
         verify(totps).delete(totp);
         verify(codigos, org.mockito.Mockito.times(2)).borrarDe(20);
+        verify(bandejaCorreo).encolarAvisoSeguridad(usuario, EventoSeguridad.TOTP_DESACTIVADO);
     }
 
     @Test
@@ -204,11 +217,11 @@ class SegundoFactorServiceImplTest {
 
         assertThat(nuevos.codigos()).hasSize(10);
         verify(codigos, org.mockito.Mockito.times(2)).borrarDe(20);
+        verify(bandejaCorreo).encolarAvisoSeguridad(usuario, EventoSeguridad.CODIGOS_REGENERADOS);
     }
 
     @Test
     void reiniciarCierraLasSesionesDelCliente() {
-        Usuario usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), "hash");
         when(usuarios.findByCliente_Id(1)).thenReturn(Optional.of(usuario));
 
         service.reiniciar(new ReinicioSegundoFactorRequest(1), EJECUTIVO);
@@ -216,6 +229,7 @@ class SegundoFactorServiceImplTest {
         verify(totps).deleteById(20);
         verify(codigos).borrarDe(20);
         verify(sesionService).cerrarTodas(20, "SEGUNDO_FACTOR_REINICIADO");
+        verify(bandejaCorreo).encolarAvisoSeguridad(usuario, EventoSeguridad.SEGUNDO_FACTOR_REINICIADO);
     }
 
     @Test

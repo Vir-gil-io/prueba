@@ -63,6 +63,7 @@ public abstract class PruebaIntegracion {
 
     @BeforeEach
     void limpiarBase() {
+        jdbcTemplate.update("DELETE FROM notificaciones_correo");
         jdbcTemplate.update("DELETE FROM bitacora_gestopago");
         jdbcTemplate.update("DELETE FROM movimientos_cuenta");
         jdbcTemplate.update("DELETE FROM pagos_servicio");

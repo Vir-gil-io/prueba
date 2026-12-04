@@ -130,10 +130,14 @@ class TotpIntegrationTest extends PruebaIntegracion {
     }
 
     private String activar(String token, byte[] secreto) throws Exception {
-        return mvc.perform(json(conToken(post("/auth/totp/activacion"), token), new CodigoTotpRequest(codigo(secreto, 0))))
+        String respuesta = mvc.perform(json(conToken(post("/auth/totp/activacion"), token),
+                        new CodigoTotpRequest(codigo(secreto, 0))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.datos.codigos.length()").value(10))
                 .andReturn().getResponse().getContentAsString();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notificaciones_correo "
+                + "WHERE tipo = 'AVISO_SEGURIDAD' AND detalle = 'TOTP_ACTIVADO'", Integer.class)).isEqualTo(1);
+        return respuesta;
     }
 
     private String desafio() throws Exception {

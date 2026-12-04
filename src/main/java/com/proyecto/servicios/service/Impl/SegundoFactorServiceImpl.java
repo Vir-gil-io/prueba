@@ -1,5 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
+import com.proyecto.servicios.enums.EventoSeguridad;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.seguridad.CodigoRecuperacion;
@@ -47,6 +49,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
     private final CodigoRecuperacionRepository codigos;
     private final UsuarioRepository usuarios;
     private final SesionService sesionService;
+    private final BandejaCorreo bandejaCorreo;
     private final SecretosSegundoFactor secretos;
     private final GeneradorCodigos generador;
     private final SegundoFactorProperties propiedades;
@@ -56,6 +59,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
                                     CodigoRecuperacionRepository codigos,
                                     UsuarioRepository usuarios,
                                     SesionService sesionService,
+                                    BandejaCorreo bandejaCorreo,
                                     SecretosSegundoFactor secretos,
                                     GeneradorCodigos generador,
                                     SegundoFactorProperties propiedades,
@@ -64,6 +68,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         this.codigos = codigos;
         this.usuarios = usuarios;
         this.sesionService = sesionService;
+        this.bandejaCorreo = bandejaCorreo;
         this.secretos = secretos;
         this.generador = generador;
         this.propiedades = propiedades;
@@ -108,6 +113,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         totp.activar(paso.getAsLong(), OffsetDateTime.now(clock));
         totps.save(totp);
         log.info("Usuario id={} activó la app autenticadora", usuario.usuarioId());
+        avisar(usuario.usuarioId(), EventoSeguridad.TOTP_ACTIVADO);
         return new CodigosRecuperacionResponse(nuevosCodigos(usuario.usuarioId()));
     }
 
@@ -118,6 +124,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         totps.delete(totp);
         codigos.borrarDe(usuario.usuarioId());
         log.info("Usuario id={} desactivó la app autenticadora", usuario.usuarioId());
+        avisar(usuario.usuarioId(), EventoSeguridad.TOTP_DESACTIVADO);
     }
 
     @Override
@@ -125,6 +132,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
     public CodigosRecuperacionResponse regenerarCodigos(UsuarioAutenticado usuario, CodigoTotpRequest request) {
         totpActivoConfirmado(usuario.usuarioId(), request.codigo());
         log.info("Usuario id={} generó códigos de recuperación nuevos", usuario.usuarioId());
+        avisar(usuario.usuarioId(), EventoSeguridad.CODIGOS_REGENERADOS);
         return new CodigosRecuperacionResponse(nuevosCodigos(usuario.usuarioId()));
     }
 
@@ -137,6 +145,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         codigos.borrarDe(usuario.getId());
         sesionService.cerrarTodas(usuario.getId(), MOTIVO_REINICIO);
         log.info("Ejecutivo id={} reinició el segundo factor del usuario id={}", ejecutivo.usuarioId(), usuario.getId());
+        bandejaCorreo.encolarAvisoSeguridad(usuario, EventoSeguridad.SEGUNDO_FACTOR_REINICIADO);
     }
 
     @Override
@@ -171,8 +180,13 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
                 OffsetDateTime.now(clock)) == 1;
         if (usado) {
             log.info("Usuario id={} usó un código de recuperación", usuarioId);
+            avisar(usuarioId, EventoSeguridad.CODIGO_RECUPERACION_USADO);
         }
         return usado;
+    }
+
+    private void avisar(Integer usuarioId, EventoSeguridad evento) {
+        bandejaCorreo.encolarAvisoSeguridad(usuarios.getReferenceById(usuarioId), evento);
     }
 
     /** TOTP activo del usuario con un código vigente; el código queda usado. */
