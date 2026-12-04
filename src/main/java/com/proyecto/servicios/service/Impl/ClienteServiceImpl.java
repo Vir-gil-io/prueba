@@ -25,6 +25,7 @@ import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.service.exception.RfcDuplicadoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import com.proyecto.servicios.tools.NormalizadorTexto;
+import com.proyecto.servicios.validacion.CoherenciaIdentidad;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -139,6 +140,7 @@ public class ClienteServiceImpl implements ClienteService {
         }
         Cliente cliente = clienteRepository.findById(request.id())
                 .orElseThrow(() -> new ClienteNoEncontradoException("id " + request.id()));
+        validarCoherenciaConCurp(cliente.getCurp(), request.datosPersonales());
         boolean darDeBaja = Boolean.FALSE.equals(request.activo()) && cliente.isActivo();
         boolean reactivar = Boolean.TRUE.equals(request.activo()) && !cliente.isActivo();
         boolean modificaDatos = request.datosPersonales() != null || request.contacto() != null
@@ -163,6 +165,22 @@ public class ClienteServiceImpl implements ClienteService {
         // El flush asigna fecha de actualización y versión antes de construir la respuesta.
         clienteRepository.saveAndFlush(cliente);
         return clienteMapper.toResponse(cliente);
+    }
+
+    /**
+     * La CURP no se puede modificar, así que una fecha de nacimiento o un sexo nuevos deben coincidir con la
+     * guardada. Una CURP guardada sin el formato oficial (datos anteriores a la validación) no se compara.
+     */
+    private static void validarCoherenciaConCurp(String curp, ActualizacionClienteRequest.DatosPersonales datos) {
+        if (datos == null || !CoherenciaIdentidad.curpConFormato(curp)) {
+            return;
+        }
+        if (datos.fechaNacimiento() != null && !CoherenciaIdentidad.curpCoincideConFecha(curp, datos.fechaNacimiento())) {
+            throw new ValidacionException("La fecha de nacimiento no coincide con la CURP registrada");
+        }
+        if (datos.sexo() != null && !CoherenciaIdentidad.curpCoincideConSexo(curp, datos.sexo())) {
+            throw new ValidacionException("El sexo no coincide con la CURP registrada");
+        }
     }
 
     /** Distingue la misma persona (CURP y RFC del mismo cliente) de datos repetidos sueltos. */

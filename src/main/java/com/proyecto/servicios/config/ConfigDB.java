@@ -16,9 +16,9 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
-import javax.sql.DataSource;
 import java.util.HashMap;
 import java.util.Map;
+import javax.sql.DataSource;
 
 
 @Slf4j
@@ -29,7 +29,9 @@ import java.util.Map;
                 "com.proyecto.servicios.repositorys.sf",
                 "com.proyecto.servicios.repositorys.gestopago",
                 "com.proyecto.servicios.repositorys.onboarding",
-                "com.proyecto.servicios.repositorys.pagos"
+                "com.proyecto.servicios.repositorys.pagos",
+                "com.proyecto.servicios.repositorys.seguridad",
+                "com.proyecto.servicios.repositorys.notificaciones"
         },
         transactionManagerRef = "sfTransactionManager",
         entityManagerFactoryRef = "sfEntityManagerFactory"
@@ -74,7 +76,9 @@ public class ConfigDB {
                   "com.proyecto.servicios.entity.sf",
                   "com.proyecto.servicios.entity.gestopago",
                   "com.proyecto.servicios.entity.onboarding",
-                  "com.proyecto.servicios.entity.pagos"
+                  "com.proyecto.servicios.entity.pagos",
+                  "com.proyecto.servicios.entity.seguridad",
+                  "com.proyecto.servicios.entity.notificaciones"
           );
           em.setPersistenceUnitName("sfDatasource");
             HibernateJpaVendorAdapter vendorAdapter = new HibernateJpaVendorAdapter();

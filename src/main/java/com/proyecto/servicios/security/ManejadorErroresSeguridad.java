@@ -41,12 +41,12 @@ public class ManejadorErroresSeguridad implements AuthenticationEntryPoint, Acce
             return;
         }
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
-        if (JwtAuthenticationFilter.TOKEN_EXPIRADO.equals(motivo)) {
+        String mensajeSesion = motivo instanceof String texto ? SesionInvalidaException.mensajePara(texto) : null;
+        if (mensajeSesion != null) {
+            escribir(request, response, HttpStatus.UNAUTHORIZED, (String) motivo, mensajeSesion);
+        } else if (JwtAuthenticationFilter.TOKEN_EXPIRADO.equals(motivo)) {
             escribir(request, response, HttpStatus.UNAUTHORIZED, JwtAuthenticationFilter.TOKEN_EXPIRADO,
                     "El token expiró; inicie sesión de nuevo");
-        } else if (JwtAuthenticationFilter.TOKEN_INVALIDO.equals(motivo)) {
-            escribir(request, response, HttpStatus.UNAUTHORIZED, JwtAuthenticationFilter.TOKEN_INVALIDO,
-                    "El token no es válido");
         } else {
             escribir(request, response, HttpStatus.UNAUTHORIZED, "NO_AUTENTICADO",
                     "Se requiere iniciar sesión: envíe el header Authorization: Bearer <token>");

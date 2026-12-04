@@ -11,11 +11,16 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Nacionalidad, estado o país: letras, espacios y puntos, entre 2 y 50 caracteres. */
+/**
+ * Nacionalidad, estado o país, entre 2 y 50 caracteres: letras, espacios, puntos, guiones, apóstrofos
+ * (recto o tipográfico) y paréntesis, para aceptar todos los nombres del catálogo de países, como
+ * "Côte d’Ivoire", "Guinea-Bisáu" o "Myanmar (Birmania)".
+ */
 @Documented
 @Constraint(validatedBy = {})
 @Size(min = 2, max = 50, message = "debe tener entre 2 y 50 caracteres")
-@Pattern(regexp = "^[\\p{L} .]*$", message = "solo puede contener letras, espacios y puntos")
+@Pattern(regexp = "^[\\p{L} .'’()-]*$",
+        message = "solo puede contener letras, espacios, puntos, guiones, apóstrofos y paréntesis")
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface NombreLugar {

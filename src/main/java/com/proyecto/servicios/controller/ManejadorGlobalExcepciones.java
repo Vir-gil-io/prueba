@@ -7,20 +7,27 @@ import com.proyecto.servicios.client.exception.GestoPagoAuthenticationException;
 import com.proyecto.servicios.client.exception.GestoPagoIntegrationException;
 import com.proyecto.servicios.client.exception.GestoPagoResponseException;
 import com.proyecto.servicios.client.exception.GestoPagoTimeoutException;
-import com.proyecto.servicios.model.ErrorResponse;
 import com.proyecto.servicios.model.ErrorResponse.ErrorCampo;
+import com.proyecto.servicios.model.ErrorResponse;
+import com.proyecto.servicios.model.ErrorSesionActivaResponse;
 import com.proyecto.servicios.model.GestoPagoErrorResponse;
+import com.proyecto.servicios.security.SesionInvalidaException;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
+import com.proyecto.servicios.service.exception.CodigosPostalesNoDisponiblesException;
 import com.proyecto.servicios.service.exception.ConflictoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
+import com.proyecto.servicios.service.exception.CorreoNoDisponibleException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
+import com.proyecto.servicios.service.exception.LimiteSolicitudesException;
+import com.proyecto.servicios.service.exception.NoAutenticadoException;
 import com.proyecto.servicios.service.exception.OnboardingException;
 import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.service.exception.PagoNoProcesadoException;
 import com.proyecto.servicios.service.exception.PagosNoDisponiblesException;
 import com.proyecto.servicios.service.exception.RecursoNoEncontradoException;
 import com.proyecto.servicios.service.exception.ReglaNegocioException;
+import com.proyecto.servicios.service.exception.SesionActivaException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +82,8 @@ public class ManejadorGlobalExcepciones {
                     "No fue posible asignar un número de cuenta; intente de nuevo"},
             new String[]{"uq_pagos_servicio_idempotencia", "CLAVE_IDEMPOTENCIA_REUTILIZADA",
                     "La clave de idempotencia ya se usó para otro pago"},
+            new String[]{"uq_movimientos_cuenta_idempotencia", "CLAVE_IDEMPOTENCIA_REUTILIZADA",
+                    "La clave de idempotencia ya se usó para otro abono de esta cuenta"},
             new String[]{"uq_pagos_servicio_upc", "CONFLICTO_DATOS",
                     "No fue posible registrar el pago; intente de nuevo con una clave de idempotencia nueva"});
 
@@ -115,11 +124,47 @@ public class ManejadorGlobalExcepciones {
         return negocio(HttpStatus.FORBIDDEN, e, request);
     }
 
+    /** La sesión del token se cerró entre el filtro y el servicio (p. ej. otro dispositivo inició sesión). */
+    @ExceptionHandler(SesionInvalidaException.class)
+    public ResponseEntity<ErrorResponse> sesionInvalida(SesionInvalidaException e, HttpServletRequest request) {
+        log.info("{} {} -> 401 {}", request.getMethod(), request.getRequestURI(), e.getMotivo());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(error(e.getMotivo(), e.getMessage(), List.of(), request));
+    }
+
     /** Autenticado, pero sin permiso sobre el recurso (p. ej. pagar con la cuenta de otro cliente). */
     @ExceptionHandler(OperacionNoAutorizadaException.class)
     public ResponseEntity<ErrorResponse> operacionNoAutorizada(OperacionNoAutorizadaException e, HttpServletRequest request) {
         log.warn("{} {} -> 403 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** Segundo factor no comprobado: desafío vencido o código incorrecto. */
+    @ExceptionHandler(NoAutenticadoException.class)
+    public ResponseEntity<ErrorResponse> noAutenticado(NoAutenticadoException e, HttpServletRequest request) {
+        return negocio(HttpStatus.UNAUTHORIZED, e, request);
+    }
+
+    /** El usuario ya tiene una sesión activa: se le dice dónde para que confirme si la cierra. */
+    @ExceptionHandler(SesionActivaException.class)
+    public ResponseEntity<ErrorResponse> sesionActiva(SesionActivaException e, HttpServletRequest request) {
+        log.info("{} {} -> 409 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
+        ErrorSesionActivaResponse respuesta = new ErrorSesionActivaResponse();
+        respuesta.completar(e.getTipo(), e.getMessage(), List.of(), request.getRequestURI(), OffsetDateTime.now(clock));
+        respuesta.setSesionActiva(e.getSesion());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+    }
+
+    /** Límites del segundo factor; {@code Retry-After} solo cuando esperar sirve de algo. */
+    @ExceptionHandler(LimiteSolicitudesException.class)
+    public ResponseEntity<ErrorResponse> limiteSolicitudes(LimiteSolicitudesException e, HttpServletRequest request) {
+        log.info("{} {} -> 429 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS);
+        if (e.getSegundosEspera() > 0) {
+            respuesta.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getSegundosEspera()));
+        }
+        return respuesta.body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 
     @ExceptionHandler(DemasiadosIntentosException.class)
@@ -132,7 +177,7 @@ public class ManejadorGlobalExcepciones {
     /** Reglas que se validan en el servicio (p. ej. política de contraseña o rango de fechas). */
     @ExceptionHandler(ValidacionException.class)
     public ResponseEntity<ErrorResponse> validacionNegocio(ValidacionException e, HttpServletRequest request) {
-        String campo = e instanceof ContrasenaInvalidaException ? "password" : null;
+        String campo = e instanceof ContrasenaInvalidaException contrasena ? contrasena.getCampo() : null;
         List<ErrorCampo> errores = e.getDetalles().stream().map(detalle -> new ErrorCampo(campo, detalle)).toList();
         return ResponseEntity.badRequest().body(error(e.getTipo(), e.getMessage(), errores, request));
     }
@@ -257,6 +302,21 @@ public class ManejadorGlobalExcepciones {
     public ResponseEntity<ErrorResponse> pagosNoDisponibles(PagosNoDisponiblesException e, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "300")
+                .body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** MongoDB no respondió al consultar los códigos postales: el formulario puede capturarlos a mano. */
+    @ExceptionHandler(CodigosPostalesNoDisponiblesException.class)
+    public ResponseEntity<ErrorResponse> codigosPostalesNoDisponibles(CodigosPostalesNoDisponiblesException e,
+                                                                     HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** El proveedor de correo no está configurado o falló: el usuario puede reintentar de inmediato. */
+    @ExceptionHandler(CorreoNoDisponibleException.class)
+    public ResponseEntity<ErrorResponse> correoNoDisponible(CorreoNoDisponibleException e, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 

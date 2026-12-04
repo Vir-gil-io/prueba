@@ -30,4 +30,12 @@ class NormalizadorTextoTest {
         assertThat(NormalizadorTexto.enmascararCorreo("juan.perez@correo.com")).isEqualTo("j***@correo.com");
         assertThat(NormalizadorTexto.enmascararCorreo("sin-arroba")).isEqualTo("***");
     }
+
+    @Test
+    void enmascararFinalDejaSoloLosUltimosCuatro() {
+        assertThat(NormalizadorTexto.enmascararFinal("012345678901")).isEqualTo("•••• 8901");
+        assertThat(NormalizadorTexto.enmascararFinal(" 5512345678 ")).isEqualTo("•••• 5678");
+        assertThat(NormalizadorTexto.enmascararFinal("1234")).isEqualTo("••••");
+        assertThat(NormalizadorTexto.enmascararFinal(null)).isNull();
+    }
 }

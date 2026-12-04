@@ -139,6 +139,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 .and(igual("id", consulta.id()))
                 .and(deCuenta(consulta.numeroCuenta()))
                 .and(igual("estatus", consulta.estatus()))
+                .and(igual("claveIdempotencia", consulta.claveIdempotencia()))
                 .and(creadoDesde(inicioDe(consulta.fechaDesde())))
                 .and(creadoAntesDe(inicioDe(consulta.fechaHasta() == null ? null : consulta.fechaHasta().plusDays(1))));
         Sort orden = Sort.by(Sort.Order.desc("fechaCreacion"), Sort.Order.desc("id"));

@@ -98,9 +98,17 @@ class ValidacionesRegistroTest {
         assertThat(erroresDe(personales("Juan", LocalDate.of(1990, 5, 15), curp, DatosPrueba.RFC))).containsKey("curp");
     }
 
+    /** Siguen fallando por su motivo original (mes 13 y entidad XX), no por el dígito verificador. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PELJ901315HDFRPN09", "PELJ900515HXXRPN09"})
+    void curpConMesOEntidadInvalidosFallaPorFormato(String curp) {
+        assertThat(erroresDe(personales("Juan", LocalDate.of(1990, 5, 15), curp, DatosPrueba.RFC)))
+                .containsEntry("curp", "no tiene un formato de CURP válido");
+    }
+
     @Test
     void curpDeNacidoEnElExtranjeroYEnMinusculas() {
-        assertThat(erroresDe(personales("Juan", LocalDate.of(1990, 5, 15), "pelj900515hnerpn09", DatosPrueba.RFC)))
+        assertThat(erroresDe(personales("Juan", LocalDate.of(1990, 5, 15), "pelj900515hnerpn03", DatosPrueba.RFC)))
                 .doesNotContainKey("curp");
     }
 
@@ -126,6 +134,29 @@ class ValidacionesRegistroTest {
     void menorDeEdadPorUnDia() {
         assertThat(erroresDe(personales("Juan", LocalDate.of(2008, 12, 2), DatosPrueba.CURP, DatosPrueba.RFC)))
                 .containsEntry("fechaNacimiento", "el cliente debe ser mayor de edad (18 años o más)");
+    }
+
+    @Test
+    void edadDeCientoVeintiunAniosEsInvalida() {
+        assertThat(erroresDe(personales("Juan", LocalDate.of(1905, 11, 30), DatosPrueba.CURP, DatosPrueba.RFC)))
+                .containsEntry("fechaNacimiento", "no puede ser de hace más de 120 años");
+    }
+
+    @Test
+    void edadDeCientoVeinteAniosEsValida() {
+        assertThat(erroresDe(personales("Juan", LocalDate.of(1906, 12, 1), DatosPrueba.CURP, DatosPrueba.RFC)))
+                .doesNotContainKey("fechaNacimiento");
+    }
+
+    @Test
+    void correoConParteLocalDeSesentaYCincoEsInvalido() {
+        String sesentaYCuatro = "a".repeat(64) + "@correo.com";
+
+        // @Email de Hibernate también lo rechaza con el mensaje genérico; este dice el motivo.
+        assertThat(erroresDe(new ContactoDto("a" + sesentaYCuatro, "5512345678", null)))
+                .hasEntrySatisfying("correo", mensaje ->
+                        assertThat(mensaje).contains("la parte antes de @ no debe exceder 64 caracteres"));
+        assertThat(erroresDe(new ContactoDto(sesentaYCuatro, "5512345678", null))).doesNotContainKey("correo");
     }
 
     @Test
@@ -169,6 +200,20 @@ class ValidacionesRegistroTest {
                 .containsKey("ingresoMensual");
     }
 
+    /** Nombres reales del catálogo de países (CLDR es-MX) con guion, apóstrofo tipográfico o paréntesis. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Côte d’Ivoire", "Guinea-Bisáu", "Myanmar (Birmania)", "Timor-Leste", "O'Higgins"})
+    void nacionalidadConGuionApostrofoOParentesisEsValida(String nacionalidad) {
+        assertThat(erroresDe(personalesDeNacionalidad(nacionalidad))).doesNotContainKey("nacionalidad");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Mexicana 2", "País 123"})
+    void nacionalidadConDigitosEsInvalida(String nacionalidad) {
+        assertThat(erroresDe(personalesDeNacionalidad(nacionalidad))).containsEntry("nacionalidad",
+                "solo puede contener letras, espacios, puntos, guiones, apóstrofos y paréntesis");
+    }
+
     @Test
     void textoLibreRechazaMarcado() {
         DomicilioDto domicilio = new DomicilioDto("<script>", "1", null, "Centro", "Municipio", "Estado", "03100", "México");
@@ -197,6 +242,11 @@ class ValidacionesRegistroTest {
     private static DatosPersonalesDto personales(String nombre, LocalDate fechaNacimiento, String curp, String rfc) {
         return new DatosPersonalesDto(nombre, null, "Pérez", "López", fechaNacimiento, curp, rfc,
                 Sexo.H, "Mexicana", EstadoCivil.SOLTERO);
+    }
+
+    private static DatosPersonalesDto personalesDeNacionalidad(String nacionalidad) {
+        return new DatosPersonalesDto("José", null, "Pérez", "López", LocalDate.of(1990, 5, 15), DatosPrueba.CURP,
+                DatosPrueba.RFC, Sexo.H, nacionalidad, EstadoCivil.SOLTERO);
     }
 
     private static Map<String, String> erroresDe(Object objeto) {

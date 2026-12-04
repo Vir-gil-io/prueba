@@ -12,6 +12,7 @@ import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
 import com.proyecto.servicios.repositorys.pagos.BitacoraGestoPagoRepository;
 import com.proyecto.servicios.repositorys.pagos.MovimientoCuentaRepository;
 import com.proyecto.servicios.repositorys.pagos.PagoServicioRepository;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.service.pagos.InterpreteRespuestaGestoPago.Dictamen;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,6 +45,8 @@ class ProcesadorResultadoPagoTest {
     private BitacoraGestoPagoRepository bitacoraRepository;
     @Mock
     private InterpreteRespuestaGestoPago interprete;
+    @Mock
+    private BandejaCorreo bandejaCorreo;
 
     private ProcesadorResultadoPago procesador;
     private Cuenta cuenta;
@@ -51,7 +55,7 @@ class ProcesadorResultadoPagoTest {
     @BeforeEach
     void setUp() {
         procesador = new ProcesadorResultadoPago(pagoRepository, cuentaRepository, movimientoRepository,
-                bitacoraRepository, interprete, DatosPago.propiedades(), DatosPago.RELOJ);
+                bitacoraRepository, interprete, bandejaCorreo, DatosPago.propiedades(), DatosPago.RELOJ);
         cuenta = DatosPago.cuenta(1, "388.01");
         pago = DatosPago.pagoPendiente(cuenta);
         lenient().when(pagoRepository.bloquearPorId(100L)).thenReturn(Optional.of(pago));
@@ -74,6 +78,26 @@ class ProcesadorResultadoPagoTest {
         assertThat(cuenta.getSaldo()).isEqualByComparingTo("388.01");
         verify(bitacoraRepository).save(any(BitacoraGestoPago.class));
         verify(movimientoRepository, never()).save(any());
+    }
+
+    @Test
+    void pagoAplicadoEncolaComprobante() {
+        ResultadoTransaccionGestoPago resultado = DatosPago.respondida("01", "100074211", "291620941");
+        when(interprete.dictaminar(OperacionGestoPago.SEND_TX, resultado, 100L)).thenReturn(Dictamen.APLICADO);
+
+        procesador.procesar(100L, OperacionGestoPago.SEND_TX, resultado);
+
+        verify(bandejaCorreo).encolarComprobante(pago);
+    }
+
+    @Test
+    void pagoRechazadoNoEncolaComprobante() {
+        ResultadoTransaccionGestoPago resultado = DatosPago.respondida("02", "-1", null);
+        when(interprete.dictaminar(OperacionGestoPago.SEND_TX, resultado, 100L)).thenReturn(Dictamen.RECHAZADO);
+
+        procesador.procesar(100L, OperacionGestoPago.SEND_TX, resultado);
+
+        verifyNoInteractions(bandejaCorreo);
     }
 
     @Test

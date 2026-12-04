@@ -23,8 +23,9 @@ import java.util.UUID;
 
 /**
  * Emite y valida los JWT de acceso (HMAC-SHA256). El token solo lleva identificadores (usuario,
- * cliente y correo): nunca datos sensibles. En cada petición el filtro vuelve a consultar al
- * usuario, así que un usuario desactivado pierde el acceso aunque su token no haya expirado.
+ * sesión, cliente y correo): nunca datos sensibles. En cada petición el filtro vuelve a consultar la
+ * sesión y el usuario, así que cerrar la sesión o desactivar al usuario quita el acceso aunque el
+ * token no haya expirado.
  */
 @Slf4j
 @Component
@@ -34,6 +35,7 @@ public class JwtService {
 
     private static final SecureRandom ALEATORIO = new SecureRandom();
     private static final long TOLERANCIA_RELOJ_SEGUNDOS = 30;
+    private static final String CLAIM_SID = "sid";
 
     private final SecretKey clave;
     private final Duration expiracion;
@@ -55,31 +57,46 @@ public class JwtService {
                 .build();
     }
 
-    public TokenGenerado generar(Usuario usuario) {
+    /**
+     * Emite un token ligado a la sesión {@code sid}.
+     *
+     * @param vigencia tiempo de vida del token; nunca más que lo que le queda a la sesión
+     */
+    public TokenGenerado generar(Usuario usuario, String sid, Duration vigencia) {
         Instant ahora = clock.instant();
         String token = Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .issuer(emisor)
                 .subject(String.valueOf(usuario.getId()))
+                .claim(CLAIM_SID, sid)
                 .claim("clienteId", usuario.getClienteId())
                 .claim("rol", usuario.getRol().name())
                 .claim("correo", usuario.getCorreo())
                 .issuedAt(Date.from(ahora))
-                .expiration(Date.from(ahora.plus(expiracion)))
+                .expiration(Date.from(ahora.plus(vigencia)))
                 .signWith(clave, Jwts.SIG.HS256)
                 .compact();
-        return new TokenGenerado(token, expiracion.toSeconds());
+        return new TokenGenerado(token, vigencia.toSeconds());
+    }
+
+    /** Vigencia configurada de cada token ({@code JWT_EXPIRACION}). */
+    public Duration vigencia() {
+        return expiracion;
     }
 
     /**
-     * Verifica firma, emisor y vigencia, y devuelve el id del usuario.
+     * Verifica firma, emisor y vigencia, y devuelve el usuario y la sesión del token.
      *
-     * @throws JwtException si el token es inválido o expiró
+     * @throws JwtException si el token es inválido, expiró o no trae sesión
      */
-    public Integer obtenerUsuarioId(String token) {
+    public TokenLeido leer(String token) {
         Claims claims = parser.parseSignedClaims(token).getPayload();
+        String sid = claims.get(CLAIM_SID, String.class);
+        if (!StringUtils.hasText(sid)) {
+            throw new MalformedJwtException("El token no identifica una sesión");
+        }
         try {
-            return Integer.valueOf(claims.getSubject());
+            return new TokenLeido(Integer.valueOf(claims.getSubject()), sid);
         } catch (NumberFormatException e) {
             throw new MalformedJwtException("El token no identifica a un usuario");
         }
@@ -101,5 +118,9 @@ public class JwtService {
     }
 
     public record TokenGenerado(String token, long expiraEnSegundos) {
+    }
+
+    /** Usuario y sesión que identifica un token válido. */
+    public record TokenLeido(Integer usuarioId, String sid) {
     }
 }
