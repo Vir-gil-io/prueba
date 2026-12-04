@@ -18,8 +18,8 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "gestopago.catalogo")
 public record CatalogoProperties(
         @NotNull
-        @Pattern(regexp = "^https://.*\\{idServicio\\}.*$",
-                message = "debe ser una URL https con el marcador {idServicio}")
+        @Pattern(regexp = "^https://[^{}\\s]*\\{idServicio\\}[^{}\\s]*$",
+                message = "debe ser una URL https sin espacios y con un solo marcador {idServicio}")
         @DefaultValue("https://gestopago.portalventas.net/sistema/images/gestopago/servicios/{idServicio}.png")
         String urlLogos,
         @NotNull @DefaultValue("10m") Duration vigenciaCache) {

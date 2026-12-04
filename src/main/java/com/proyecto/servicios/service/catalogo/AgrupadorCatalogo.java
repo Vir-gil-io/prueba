@@ -108,9 +108,22 @@ public class AgrupadorCatalogo {
                 .map(campo)
                 .map(NormalizadorTexto::texto)
                 .filter(Objects::nonNull)
-                .map(valor -> valor.replaceAll("[\\s:.]+$", ""))
+                .map(AgrupadorCatalogo::sinPuntuacionFinal)
                 .filter(valor -> !valor.isEmpty())
                 .findFirst()
                 .orElse(null);
+    }
+
+    /** Quita espacios, dos puntos y puntos del final. Recorre desde el final: tiempo lineal con cualquier texto. */
+    private static String sinPuntuacionFinal(String valor) {
+        int fin = valor.length();
+        while (fin > 0 && esPuntuacionFinal(valor.charAt(fin - 1))) {
+            fin--;
+        }
+        return valor.substring(0, fin);
+    }
+
+    private static boolean esPuntuacionFinal(char caracter) {
+        return Character.isWhitespace(caracter) || caracter == ':' || caracter == '.';
     }
 }

@@ -13,6 +13,7 @@ import static com.proyecto.servicios.soporte.CatalogoPrueba.pagoServicio;
 import static com.proyecto.servicios.soporte.CatalogoPrueba.producto;
 import static com.proyecto.servicios.soporte.CatalogoPrueba.recarga;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class AgrupadorCatalogoTest {
 
@@ -84,6 +85,24 @@ class AgrupadorCatalogoTest {
 
         assertThat(cfe.descripcion()).contains("Servicios", "comisión", "Número de servicio");
         assertThat(sinReferencia.descripcion()).isNotBlank().doesNotEndWith(":").doesNotEndWith(" ");
+    }
+
+    @Test
+    void datoACapturarSeMuestraSinEspaciosDosPuntosNiPuntosFinales() {
+        ServicioCatalogoResponse servicio = agrupador.agrupar(List.of(
+                producto(168, 1, "Gas", "Gas", 5, 2, "8.00", "  Número de contrato : .. "))).get(0);
+
+        assertThat(servicio.descripcion()).endsWith(" Dato a capturar: Número de contrato.");
+    }
+
+    @Test
+    void textoLargoConPuntuacionInternaSeLimpiaEnTiempoLineal() {
+        String referencia = "Referencia" + ":.".repeat(30_000) + "final:";
+
+        ServicioCatalogoResponse servicio = assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+                agrupador.agrupar(List.of(producto(169, 1, "Peaje", "Peaje", 5, 2, "8.00", referencia))).get(0));
+
+        assertThat(servicio.descripcion()).endsWith("final.");
     }
 
     @Test
