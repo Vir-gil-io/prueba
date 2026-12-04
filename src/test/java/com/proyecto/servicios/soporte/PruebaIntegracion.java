@@ -1,9 +1,7 @@
 package com.proyecto.servicios.soporte;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.client.GestoPagoAuthClient;
-import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
 import com.proyecto.servicios.service.InicializadorEjecutivo;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,10 +23,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Base de las pruebas de integración nuevas: todas comparten exactamente la misma configuración para
  * que Spring reutilice un solo contexto (H2 con las migraciones reales, seguridad completa y GestoPago
- * simulado). La bandeja de correo programada se apaga: las pruebas la procesan a mano.
+ * simulado). La bandeja de correo programada se apaga: las pruebas la procesan a mano, y los correos
+ * llegan a {@link BuzonCorreoPrueba}. Los límites de envío de códigos se relajan para que cada prueba
+ * pueda iniciar sesión las veces que necesite.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(CorreoPruebaConfig.class)
 @TestPropertySource(properties = {
         "seguridad.jwt.secreto=clave-de-pruebas-de-integracion-32-bytes",
         "seguridad.bcrypt-costo=4",
@@ -36,7 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "seguridad.cors.origenes-permitidos=https://front.ejemplo.test",
         "seguridad.ejecutivo-inicial.correo=Ejecutivo@Banco.test",
         "seguridad.ejecutivo-inicial.password=Ejecutivo#2026",
-        "correo.bandeja.habilitada=false"
+        "correo.bandeja.habilitada=false",
+        "seguridad.segundo-factor.max-envios-por-hora=1000",
+        "seguridad.segundo-factor.espera-reenvio=0s"
 })
 public abstract class PruebaIntegracion {
 
@@ -49,6 +53,8 @@ public abstract class PruebaIntegracion {
     protected ObjectMapper objectMapper;
     @Autowired
     protected JdbcTemplate jdbcTemplate;
+    @Autowired
+    protected BuzonCorreoPrueba buzon;
     @Autowired
     private InicializadorEjecutivo inicializadorEjecutivo;
 
@@ -66,7 +72,10 @@ public abstract class PruebaIntegracion {
         jdbcTemplate.update("DELETE FROM clientes");
         jdbcTemplate.update("DELETE FROM personas");
         jdbcTemplate.update("DELETE FROM sesiones");
+        jdbcTemplate.update("DELETE FROM envios_codigo_correo");
+        jdbcTemplate.update("DELETE FROM desafios_autenticacion");
         inicializadorEjecutivo.crearSiFalta();
+        buzon.limpiar();
     }
 
     /** Registra un cliente (público) y devuelve el cuerpo de la respuesta. */
@@ -76,12 +85,9 @@ public abstract class PruebaIntegracion {
                 .andReturn().getResponse().getContentAsString();
     }
 
-    /** Inicia sesión y devuelve el JWT. */
+    /** Inicia sesión con contraseña y código por correo (reemplaza la sesión activa si la hay) y devuelve el JWT. */
     protected String iniciarSesion(String correo, String password) throws Exception {
-        String respuesta = mvc.perform(json(post("/auth/login"), new LoginRequest(correo, password)))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.datos.token");
+        return AutenticacionPrueba.iniciarSesion(mvc, objectMapper, buzon, correo, password);
     }
 
     protected String iniciarSesionEjecutivo() throws Exception {

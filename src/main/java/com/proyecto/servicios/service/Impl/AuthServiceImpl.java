@@ -1,21 +1,40 @@
 package com.proyecto.servicios.service.Impl;
 
+import com.proyecto.servicios.config.SegundoFactorProperties;
 import com.proyecto.servicios.entity.onboarding.Usuario;
+import com.proyecto.servicios.entity.seguridad.DesafioAutenticacion;
+import com.proyecto.servicios.enums.EstatusDesafio;
+import com.proyecto.servicios.enums.MetodoSegundoFactor;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
+import com.proyecto.servicios.model.seguridad.DesafioRequest;
+import com.proyecto.servicios.model.seguridad.DesafioResponse;
+import com.proyecto.servicios.model.seguridad.EnvioCodigoResponse;
+import com.proyecto.servicios.model.seguridad.SegundoFactorRequest;
+import com.proyecto.servicios.model.seguridad.SesionResponse;
 import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
+import com.proyecto.servicios.repositorys.seguridad.DesafioAutenticacionRepository;
 import com.proyecto.servicios.security.ControlIntentosLogin;
 import com.proyecto.servicios.service.AuthService;
 import com.proyecto.servicios.service.SesionIniciada;
 import com.proyecto.servicios.service.SesionService;
+import com.proyecto.servicios.service.exception.CodigoInvalidoException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
+import com.proyecto.servicios.service.exception.DesafioBloqueadoException;
+import com.proyecto.servicios.service.exception.DesafioInvalidoException;
+import com.proyecto.servicios.service.exception.MetodoNoDisponibleException;
+import com.proyecto.servicios.service.exception.SesionActivaException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
+import com.proyecto.servicios.service.seguridad.CodigoCorreoService;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +46,10 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final SesionService sesionService;
     private final ControlIntentosLogin controlIntentosLogin;
+    private final DesafioAutenticacionRepository desafios;
+    private final CodigoCorreoService codigoCorreoService;
+    private final SegundoFactorProperties propiedades;
+    private final Clock clock;
     /**
      * Hash contra el que se compara cuando el correo no existe, para que la respuesta tarde lo mismo
      * que con un correo registrado y no se pueda averiguar qué correos existen midiendo el tiempo.
@@ -36,17 +59,25 @@ public class AuthServiceImpl implements AuthService {
     public AuthServiceImpl(UsuarioRepository usuarioRepository,
                            PasswordEncoder passwordEncoder,
                            SesionService sesionService,
-                           ControlIntentosLogin controlIntentosLogin) {
+                           ControlIntentosLogin controlIntentosLogin,
+                           DesafioAutenticacionRepository desafios,
+                           CodigoCorreoService codigoCorreoService,
+                           SegundoFactorProperties propiedades,
+                           Clock clock) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.sesionService = sesionService;
         this.controlIntentosLogin = controlIntentosLogin;
+        this.desafios = desafios;
+        this.codigoCorreoService = codigoCorreoService;
+        this.propiedades = propiedades;
+        this.clock = clock;
         this.hashFicticio = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     @Override
     @Transactional
-    public LoginResponse login(LoginRequest request) {
+    public DesafioResponse login(LoginRequest request) {
         String correo = NormalizadorTexto.correo(request.correo());
         controlIntentosLogin.verificarPermitido(correo);
 
@@ -60,14 +91,88 @@ public class AuthServiceImpl implements AuthService {
         }
 
         Usuario usuario = encontrado.get();
+        verificarActivo(usuario);
+        controlIntentosLogin.reiniciar(correo);
+        DesafioAutenticacion desafio = desafios.save(DesafioAutenticacion.crear(usuario, request.plataforma(),
+                request.dispositivo(), OffsetDateTime.now(clock), propiedades.vigenciaDesafio()));
+        log.info("Contraseña correcta del usuario id={}; falta el segundo factor", usuario.getId());
+        return new DesafioResponse(desafio.getId(), List.of(MetodoSegundoFactor.CORREO),
+                propiedades.vigenciaDesafio().toSeconds(), NormalizadorTexto.enmascararCorreo(usuario.getCorreo()));
+    }
+
+    @Override
+    @Transactional
+    public EnvioCodigoResponse enviarCodigoCorreo(DesafioRequest request) {
+        return codigoCorreoService.enviar(desafioPendiente(request.desafio()));
+    }
+
+    /** Los fallos y el desafío verificado se guardan aunque la respuesta sea un error. */
+    @Override
+    @Transactional(noRollbackFor = {CodigoInvalidoException.class, DesafioBloqueadoException.class,
+            SesionActivaException.class})
+    public LoginResponse verificarSegundoFactor(SegundoFactorRequest request) {
+        DesafioAutenticacion desafio = desafioPendiente(request.desafio());
+        boolean correcto = switch (request.metodo()) {
+            case CORREO -> codigoCorreoService.verificar(desafio, request.codigo());
+            case TOTP, RECUPERACION -> throw new MetodoNoDisponibleException(request.metodo());
+        };
+        Usuario usuario = desafio.getUsuario();
+        if (!correcto) {
+            int restantes = desafio.registrarFallo(propiedades.maxIntentos());
+            log.warn("Código de verificación incorrecto del usuario id={}; quedan {} intentos", usuario.getId(), restantes);
+            if (restantes == 0) {
+                throw new DesafioBloqueadoException();
+            }
+            throw new CodigoInvalidoException(restantes);
+        }
+
+        desafio.marcarVerificado(request.metodo(), clock.instant());
+        Optional<SesionResponse> activa = sesionService.activaDe(usuario.getId());
+        if (activa.isPresent()) {
+            log.info("Usuario id={} verificado con una sesión activa en {}; falta confirmar el reemplazo",
+                    usuario.getId(), activa.get().plataforma());
+            throw new SesionActivaException(activa.get());
+        }
+        return abrirSesion(desafio);
+    }
+
+    @Override
+    @Transactional
+    public LoginResponse reemplazarSesion(DesafioRequest request) {
+        DesafioAutenticacion desafio = desafios.bloquear(request.desafio()).orElseThrow(DesafioInvalidoException::new);
+        if (!desafio.confirmacionVigente(clock.instant(), propiedades.vigenciaConfirmacionReemplazo())) {
+            throw new DesafioInvalidoException();
+        }
+        verificarActivo(desafio.getUsuario());
+        return abrirSesion(desafio);
+    }
+
+    private LoginResponse abrirSesion(DesafioAutenticacion desafio) {
+        desafio.consumir();
+        SesionIniciada iniciada = sesionService.iniciar(desafio.getUsuario(), desafio.getPlataforma(),
+                desafio.getDescripcionDispositivo());
+        log.info("Inicio de sesión correcto del usuario id={} con {}", desafio.getUsuario().getId(),
+                desafio.getMetodoVerificado());
+        return sesionService.emitirToken(iniciada.sesion());
+    }
+
+    /** Desafío bloqueado para esta transacción, pendiente del segundo factor y vigente. */
+    private DesafioAutenticacion desafioPendiente(String id) {
+        DesafioAutenticacion desafio = desafios.bloquear(id).orElseThrow(DesafioInvalidoException::new);
+        if (desafio.getEstatus() == EstatusDesafio.BLOQUEADO) {
+            throw new DesafioBloqueadoException();
+        }
+        if (desafio.getEstatus() != EstatusDesafio.PENDIENTE || !desafio.vigente(clock.instant())) {
+            throw new DesafioInvalidoException();
+        }
+        verificarActivo(desafio.getUsuario());
+        return desafio;
+    }
+
+    private static void verificarActivo(Usuario usuario) {
         if (!usuario.isActivo()) {
             log.warn("Inicio de sesión rechazado para el usuario id={}: usuario inactivo", usuario.getId());
             throw new UsuarioInactivoException();
         }
-
-        controlIntentosLogin.reiniciar(correo);
-        SesionIniciada iniciada = sesionService.iniciar(usuario, request.plataforma(), request.dispositivo());
-        log.info("Inicio de sesión correcto del usuario id={}", usuario.getId());
-        return sesionService.emitirToken(iniciada.sesion());
     }
 }

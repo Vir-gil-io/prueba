@@ -1,12 +1,14 @@
 package com.proyecto.servicios.pagos;
 
+import com.proyecto.servicios.soporte.AutenticacionPrueba;
+import com.proyecto.servicios.soporte.BuzonCorreoPrueba;
+import com.proyecto.servicios.soporte.CorreoPruebaConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.client.CifradorGestoPago;
 import com.proyecto.servicios.client.GestoPagoAuthClient;
 import com.proyecto.servicios.enums.Rol;
-import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.pagos.PagoServicioRequest;
 import com.proyecto.servicios.onboarding.DatosPrueba;
 import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
@@ -22,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -63,6 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(CorreoPruebaConfig.class)
 @TestPropertySource(properties = {
         "seguridad.jwt.secreto=clave-de-pruebas-de-integracion-32-bytes",
         "seguridad.bcrypt-costo=4",
@@ -73,7 +77,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "gestopago.transaccion.vector-cifrado=oKGio6SlpqeoqaqrrK2urw==",
         "spring.cloud.openfeign.client.config.gestoPagoTransaccion.read-timeout=1500",
         "pagos.conciliacion.habilitada=false",
-        "pagos.espera-confirmacion=1ms"
+        "pagos.espera-confirmacion=1ms",
+        "correo.bandeja.habilitada=false",
+        "seguridad.segundo-factor.max-envios-por-hora=1000",
+        "seguridad.segundo-factor.espera-reenvio=0s"
 })
 class PagoServicioIntegrationTest {
 
@@ -94,6 +101,8 @@ class PagoServicioIntegrationTest {
     private ConciliacionPagoService conciliacionPagoService;
     @Autowired
     private PagoServicioService pagoServicioService;
+    @Autowired
+    private BuzonCorreoPrueba buzon;
 
     @MockBean
     private GestoPagoAuthClient gestoPagoAuthClient;
@@ -434,11 +443,7 @@ class PagoServicioIntegrationTest {
     }
 
     private String login(String correo) throws Exception {
-        String respuesta = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new LoginRequest(correo, DatosPrueba.PASSWORD))))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.datos.token");
+        return AutenticacionPrueba.iniciarSesion(mvc, objectMapper, buzon, correo, DatosPrueba.PASSWORD);
     }
 
     private static SimuladorGestoPago iniciarSimulador() {

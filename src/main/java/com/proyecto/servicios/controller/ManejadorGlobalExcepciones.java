@@ -9,6 +9,7 @@ import com.proyecto.servicios.client.exception.GestoPagoResponseException;
 import com.proyecto.servicios.client.exception.GestoPagoTimeoutException;
 import com.proyecto.servicios.model.ErrorResponse;
 import com.proyecto.servicios.model.ErrorResponse.ErrorCampo;
+import com.proyecto.servicios.model.ErrorSesionActivaResponse;
 import com.proyecto.servicios.model.GestoPagoErrorResponse;
 import com.proyecto.servicios.security.SesionInvalidaException;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
@@ -17,12 +18,15 @@ import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.exception.CorreoNoDisponibleException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
+import com.proyecto.servicios.service.exception.LimiteSolicitudesException;
+import com.proyecto.servicios.service.exception.NoAutenticadoException;
 import com.proyecto.servicios.service.exception.OnboardingException;
 import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.service.exception.PagoNoProcesadoException;
 import com.proyecto.servicios.service.exception.PagosNoDisponiblesException;
 import com.proyecto.servicios.service.exception.RecursoNoEncontradoException;
 import com.proyecto.servicios.service.exception.ReglaNegocioException;
+import com.proyecto.servicios.service.exception.SesionActivaException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -131,6 +135,33 @@ public class ManejadorGlobalExcepciones {
     public ResponseEntity<ErrorResponse> operacionNoAutorizada(OperacionNoAutorizadaException e, HttpServletRequest request) {
         log.warn("{} {} -> 403 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** Segundo factor no comprobado: desafío vencido o código incorrecto. */
+    @ExceptionHandler(NoAutenticadoException.class)
+    public ResponseEntity<ErrorResponse> noAutenticado(NoAutenticadoException e, HttpServletRequest request) {
+        return negocio(HttpStatus.UNAUTHORIZED, e, request);
+    }
+
+    /** El usuario ya tiene una sesión activa: se le dice dónde para que confirme si la cierra. */
+    @ExceptionHandler(SesionActivaException.class)
+    public ResponseEntity<ErrorResponse> sesionActiva(SesionActivaException e, HttpServletRequest request) {
+        log.info("{} {} -> 409 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
+        ErrorSesionActivaResponse respuesta = new ErrorSesionActivaResponse();
+        respuesta.completar(e.getTipo(), e.getMessage(), List.of(), request.getRequestURI(), OffsetDateTime.now(clock));
+        respuesta.setSesionActiva(e.getSesion());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+    }
+
+    /** Límites del segundo factor; {@code Retry-After} solo cuando esperar sirve de algo. */
+    @ExceptionHandler(LimiteSolicitudesException.class)
+    public ResponseEntity<ErrorResponse> limiteSolicitudes(LimiteSolicitudesException e, HttpServletRequest request) {
+        log.info("{} {} -> 429 {}", request.getMethod(), request.getRequestURI(), e.getTipo());
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS);
+        if (e.getSegundosEspera() > 0) {
+            respuesta.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getSegundosEspera()));
+        }
+        return respuesta.body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 
     @ExceptionHandler(DemasiadosIntentosException.class)

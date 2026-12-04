@@ -77,7 +77,8 @@ public class SeguridadConfig {
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .xssProtection(HeadersConfigurer.XXssConfig::disable))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/auth/login", "/clientes").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/segundo-factor", "/auth/segundo-factor/codigo-correo",
+                                "/auth/sesion/reemplazo", "/clientes").permitAll()
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
                         // Administración: abrir cuentas (con saldo inicial), cambiar su estatus, crear usuarios
                         // y el módulo de personas. Un cliente no puede darse saldo ni desbloquear su cuenta.

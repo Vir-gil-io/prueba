@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 
 /** Propiedades de correo para pruebas unitarias, sin contexto Spring. */
-final class CorreoPropertiesPrueba {
+public final class CorreoPropertiesPrueba {
 
     static final String REMITENTE = "no-responder@ventanilla.test";
     static final String URL_BREVO = "https://api.brevo.com/v3/smtp/email";
@@ -15,7 +15,7 @@ final class CorreoPropertiesPrueba {
     private CorreoPropertiesPrueba() {
     }
 
-    static CorreoProperties conLlave(String apiKey) {
+    public static CorreoProperties conLlave(String apiKey) {
         return new CorreoProperties(ProveedorCorreo.BREVO, REMITENTE, "Ventanilla", "http://localhost:3000",
                 new CorreoProperties.Brevo(apiKey, URL_BREVO, Duration.ofSeconds(10)),
                 new CorreoProperties.Archivo(Path.of("build/buzon-correo.jsonl")),
