@@ -31,6 +31,8 @@ import java.util.UUID;
 public class JwtService {
 
     static final int BYTES_MINIMOS_CLAVE = 32;
+
+    private static final SecureRandom ALEATORIO = new SecureRandom();
     private static final long TOLERANCIA_RELOJ_SEGUNDOS = 30;
 
     private final SecretKey clave;
@@ -88,7 +90,7 @@ public class JwtService {
             log.warn("JWT_SECRET no está configurado: se generó una clave aleatoria. Los tokens dejan de ser válidos "
                     + "al reiniciar la aplicación; configure JWT_SECRET en cualquier entorno compartido.");
             byte[] aleatoria = new byte[BYTES_MINIMOS_CLAVE];
-            new SecureRandom().nextBytes(aleatoria);
+            ALEATORIO.nextBytes(aleatoria);
             return Keys.hmacShaKeyFor(aleatoria);
         }
         byte[] bytes = secreto.getBytes(StandardCharsets.UTF_8);

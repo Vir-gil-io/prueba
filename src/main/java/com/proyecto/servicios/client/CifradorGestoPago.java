@@ -48,6 +48,12 @@ public class CifradorGestoPago {
         return new String(ejecutar(Cipher.DECRYPT_MODE, Base64.getDecoder().decode(textoCifrado)), StandardCharsets.UTF_8);
     }
 
+    /*
+     * S5542: AES/CBC/PKCS5Padding es el algoritmo que exige el contrato de GestoPago; otro modo o
+     * relleno haría que el proveedor no pudiera descifrar la venta. La confidencialidad e integridad
+     * del transporte las garantiza HTTPS.
+     */
+    @SuppressWarnings("java:S5542")
     private byte[] ejecutar(int modo, byte[] entrada) {
         Llaves llaves = llaves().orElseThrow(() ->
                 new IllegalStateException("La llave o el vector de cifrado de GestoPago no están configurados"));
@@ -62,6 +68,11 @@ public class CifradorGestoPago {
         }
     }
 
+    /*
+     * S3329: el vector de inicialización fijo lo entrega el proveedor y lo usa para descifrar; generar
+     * uno aleatorio por mensaje rompería la integración (ver la documentación de la clase).
+     */
+    @SuppressWarnings("java:S3329")
     private Optional<Llaves> llaves() {
         byte[] llave = decodificar(properties.getTransaccion().getClaveCifrado());
         byte[] vector = decodificar(properties.getTransaccion().getVectorCifrado());

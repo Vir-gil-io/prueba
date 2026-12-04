@@ -2,7 +2,7 @@ plugins {
     id 'jacoco'
     id 'io.spring.dependency-management' version '1.1.0'
     id 'org.springframework.boot' version '3.3.6'//Versión de componentes de spring boot
-    id 'org.sonarqube' version '4.0.0.2929'
+    id 'org.sonarqube' version '7.6.0.18749'
     id "org.owasp.dependencycheck" version "8.1.2"
     id 'com.github.ben-manes.versions' version '0.46.0'
     id 'java'
@@ -136,6 +136,7 @@ tasks.register('importCatalogo', JavaExec) {
     description = 'Importa el CSV del catálogo GestoPago en la caché MongoDB'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.proyecto.servicios.tools.CatalogoCsvImporter'
+    systemProperty 'logback.configurationFile', 'tools/logback-importador.xml'
 
     def csv = project.findProperty('csv') ?: System.getenv('CATALOGO_CSV')
     def mongoUri = project.findProperty('mongoUri') ?: System.getenv('MONGODB_URI')
@@ -161,7 +162,7 @@ springBoot {
     }
 }
 
-sonarqube {
+sonar {
     properties {
         property "sonar.exclusions", "**/App.java,**/model/**,**/entity/**,**/enums/**,**/config/**,**/controller/**,**/service/configuracion/**"
     }

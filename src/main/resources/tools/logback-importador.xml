@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Log del importador de catálogo (tarea Gradle importCatalogo), que corre sin Spring Boot.
+     El nombre no es logback.xml a propósito: así no cambia el log de la aplicación. -->
+<configuration>
+    <appender name="CONSOLA" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss} %-5level %msg%n</pattern>
+        </encoder>
+    </appender>
+    <logger name="org.mongodb.driver" level="WARN"/>
+    <root level="INFO">
+        <appender-ref ref="CONSOLA"/>
+    </root>
+</configuration>

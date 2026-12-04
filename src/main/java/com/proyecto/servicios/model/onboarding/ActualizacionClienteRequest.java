@@ -6,6 +6,7 @@ import com.proyecto.servicios.validacion.CodigoPostal;
 import com.proyecto.servicios.validacion.CorreoElectronico;
 import com.proyecto.servicios.validacion.MayorDeEdad;
 import com.proyecto.servicios.validacion.NombreLugar;
+import com.proyecto.servicios.validacion.NoVacio;
 import com.proyecto.servicios.validacion.NombrePersona;
 import com.proyecto.servicios.validacion.Telefono;
 import com.proyecto.servicios.validacion.TextoValido;
@@ -65,27 +66,27 @@ public record ActualizacionClienteRequest(
     }
 
     public record Contacto(
-            @CorreoElectronico @Pattern(regexp = ".*\\S.*", message = "no puede estar vacío") String correo,
+            @CorreoElectronico @NoVacio String correo,
             @Telefono String telefonoMovil,
             @Schema(description = "Cadena vacía para eliminarlo")
             @Pattern(regexp = "^$|^\\d{10}$", message = "debe contener exactamente 10 dígitos") String telefonoAlternativo) {
     }
 
     public record Domicilio(
-            @TextoValido(max = 100) @Pattern(regexp = ".*\\S.*", message = "no puede estar vacía") String calle,
-            @TextoValido(max = 10) @Pattern(regexp = ".*\\S.*", message = "no puede estar vacío") String numeroExterior,
+            @TextoValido(max = 100) @NoVacio(message = "no puede estar vacía") String calle,
+            @TextoValido(max = 10) @NoVacio String numeroExterior,
             @Schema(description = "Cadena vacía para eliminarlo")
             @TextoValido(max = 10) String numeroInterior,
-            @TextoValido(max = 80) @Pattern(regexp = ".*\\S.*", message = "no puede estar vacía") String colonia,
-            @TextoValido(max = 80) @Pattern(regexp = ".*\\S.*", message = "no puede estar vacío") String municipio,
+            @TextoValido(max = 80) @NoVacio(message = "no puede estar vacía") String colonia,
+            @TextoValido(max = 80) @NoVacio String municipio,
             @NombreLugar String estado,
             @CodigoPostal String codigoPostal,
             @NombreLugar String pais) {
     }
 
     public record InformacionLaboral(
-            @TextoValido(max = 60) @Pattern(regexp = ".*\\S.*", message = "no puede estar vacía") String ocupacion,
-            @TextoValido(max = 100) @Pattern(regexp = ".*\\S.*", message = "no puede estar vacía") String empresa,
+            @TextoValido(max = 60) @NoVacio(message = "no puede estar vacía") String ocupacion,
+            @TextoValido(max = 100) @NoVacio(message = "no puede estar vacía") String empresa,
             @Positive(message = "debe ser mayor a cero")
             @Digits(integer = 10, fraction = 2, message = "admite hasta 10 enteros y 2 decimales") BigDecimal ingresoMensual) {
     }
