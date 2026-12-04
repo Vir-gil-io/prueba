@@ -195,7 +195,6 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         bandejaCorreo.encolarAvisoSeguridad(usuarios.getReferenceById(usuarioId), evento);
     }
 
-    /** TOTP activo del usuario con un código vigente; el código queda usado. */
     /**
      * TOTP activo y confirmado con un código. Los fallos se cuentan por usuario como en el login: con una
      * sesión robada no se puede probar código tras código hasta desactivar la app o sacar códigos nuevos.
