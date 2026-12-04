@@ -20,7 +20,10 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-/** Cargo o reintegro del saldo de una cuenta por un pago de servicio. Inmutable una vez creado. */
+/**
+ * Movimiento del saldo de una cuenta: cargo o reintegro por un pago de servicio, o abono de un
+ * ejecutivo. Inmutable una vez creado.
+ */
 @Entity
 @Table(name = "movimientos_cuenta")
 @Getter
@@ -36,9 +39,20 @@ public class MovimientoCuenta {
     @JoinColumn(name = "cuenta_id", nullable = false, updatable = false)
     private Cuenta cuenta;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "pago_id", nullable = false, updatable = false)
+    /** Pago que originó el cargo o el reintegro; {@code null} en un abono. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pago_id", updatable = false)
     private PagoServicio pago;
+
+    /** Usuario EJECUTIVO que registró el abono; {@code null} en cargos y reintegros. */
+    @Column(name = "ejecutivo_id", updatable = false)
+    private Integer ejecutivoId;
+
+    @Column(name = "concepto", length = 120, updatable = false)
+    private String concepto;
+
+    @Column(name = "clave_idempotencia", length = 64, updatable = false)
+    private String claveIdempotencia;
 
     @CreationTimestamp
     @Column(name = "fecha", nullable = false, updatable = false)
@@ -60,5 +74,15 @@ public class MovimientoCuenta {
         this.tipo = tipo;
         this.monto = monto;
         this.saldoResultante = cuenta.getSaldo();
+    }
+
+    /** Abono de un ejecutivo; el saldo de la cuenta ya debe incluir el monto. */
+    public static MovimientoCuenta abono(Cuenta cuenta, Integer ejecutivoId, BigDecimal monto, String concepto,
+                                        String claveIdempotencia) {
+        MovimientoCuenta abono = new MovimientoCuenta(cuenta, null, TipoMovimiento.ABONO, monto);
+        abono.ejecutivoId = ejecutivoId;
+        abono.concepto = concepto;
+        abono.claveIdempotencia = claveIdempotencia;
+        return abono;
     }
 }

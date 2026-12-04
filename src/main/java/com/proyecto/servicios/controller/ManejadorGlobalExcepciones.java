@@ -81,6 +81,8 @@ public class ManejadorGlobalExcepciones {
                     "No fue posible asignar un número de cuenta; intente de nuevo"},
             new String[]{"uq_pagos_servicio_idempotencia", "CLAVE_IDEMPOTENCIA_REUTILIZADA",
                     "La clave de idempotencia ya se usó para otro pago"},
+            new String[]{"uq_movimientos_cuenta_idempotencia", "CLAVE_IDEMPOTENCIA_REUTILIZADA",
+                    "La clave de idempotencia ya se usó para otro abono de esta cuenta"},
             new String[]{"uq_pagos_servicio_upc", "CONFLICTO_DATOS",
                     "No fue posible registrar el pago; intente de nuevo con una clave de idempotencia nueva"});
 

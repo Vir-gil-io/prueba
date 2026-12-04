@@ -84,6 +84,7 @@ public class SeguridadConfig {
                         // y el módulo de personas. Un cliente no puede darse saldo ni desbloquear su cuenta.
                         .requestMatchers(HttpMethod.POST, "/cuentas").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.PATCH, "/cuentas").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers(HttpMethod.POST, "/cuentas/abonos").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.PUT, "/usuarios/agregar").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.POST, "/usuarios/segundo-factor/reinicio").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers("/personas", "/personas/**").hasRole(Rol.EJECUTIVO.name())
