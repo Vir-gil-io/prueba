@@ -174,7 +174,7 @@ public class ManejadorGlobalExcepciones {
     /** Reglas que se validan en el servicio (p. ej. política de contraseña o rango de fechas). */
     @ExceptionHandler(ValidacionException.class)
     public ResponseEntity<ErrorResponse> validacionNegocio(ValidacionException e, HttpServletRequest request) {
-        String campo = e instanceof ContrasenaInvalidaException ? "password" : null;
+        String campo = e instanceof ContrasenaInvalidaException contrasena ? contrasena.getCampo() : null;
         List<ErrorCampo> errores = e.getDetalles().stream().map(detalle -> new ErrorCampo(campo, detalle)).toList();
         return ResponseEntity.badRequest().body(error(e.getTipo(), e.getMessage(), errores, request));
     }

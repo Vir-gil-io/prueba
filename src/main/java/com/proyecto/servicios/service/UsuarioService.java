@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service;
 
+import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
 import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.AgregarUsuarioRequest;
@@ -32,4 +33,10 @@ public interface UsuarioService {
 
     /** {@code true} si otro cliente distinto de {@code clienteIdExcluido} ya usa el correo. */
     boolean correoEnUso(String correo, Integer clienteIdExcluido);
+
+    /**
+     * Cambia la contraseña del usuario autenticado. Una contraseña actual incorrecta cuenta como intento
+     * fallido de inicio de sesión; al cambiarla se avisa por correo.
+     */
+    void cambiarContrasena(UsuarioAutenticado usuario, CambioContrasenaRequest request);
 }

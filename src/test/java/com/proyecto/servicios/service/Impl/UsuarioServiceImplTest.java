@@ -1,5 +1,16 @@
 package com.proyecto.servicios.service.Impl;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.doThrow;
+import com.proyecto.servicios.service.exception.ValidacionException;
+import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
+import com.proyecto.servicios.service.exception.ContrasenaActualIncorrectaException;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
+import com.proyecto.servicios.security.UsuarioAutenticado;
+import com.proyecto.servicios.security.ControlIntentosLogin;
+import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
+import com.proyecto.servicios.enums.Rol;
+import com.proyecto.servicios.enums.EventoSeguridad;
 import com.proyecto.servicios.entity.onboarding.Cliente;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.mapper.UsuarioMapper;
@@ -45,13 +56,17 @@ class UsuarioServiceImplTest {
     private ClienteRepository clienteRepository;
     @Mock
     private SesionService sesionService;
+    @Mock
+    private ControlIntentosLogin controlIntentosLogin;
+    @Mock
+    private BandejaCorreo bandejaCorreo;
 
     private UsuarioServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new UsuarioServiceImpl(usuarioRepository, clienteRepository, new UsuarioMapper(), passwordEncoder,
-                new PoliticaContrasena(), sesionService);
+                new PoliticaContrasena(), sesionService, controlIntentosLogin, bandejaCorreo);
     }
 
     @Test
@@ -134,5 +149,79 @@ class UsuarioServiceImplTest {
 
         assertThat(usuario.getCorreo()).isEqualTo("nuevo@correo.com");
         verify(sesionService, never()).cerrarTodas(any(), any());
+    }
+
+    // ------------------------------------------------------------------ cambio de contraseña
+
+    private static final UsuarioAutenticado AUTENTICADO =
+            new UsuarioAutenticado(20, 1, DatosPrueba.CORREO, Rol.CLIENTE, "sid");
+    private static final String NUEVA = "Nueva#Clave2026";
+
+    @Test
+    void contrasenaActualIncorrectaLanza422YCuentaElFallo() {
+        Usuario usuario = usuarioConContrasena();
+
+        assertThatThrownBy(() -> service.cambiarContrasena(AUTENTICADO, new CambioContrasenaRequest("Otra#Clave99", NUEVA)))
+                .isInstanceOf(ContrasenaActualIncorrectaException.class)
+                .hasFieldOrPropertyWithValue("tipo", "CONTRASENA_ACTUAL_INCORRECTA");
+        verify(controlIntentosLogin).verificarPermitido(DatosPrueba.CORREO);
+        verify(controlIntentosLogin).registrarFallo(DatosPrueba.CORREO);
+        assertThat(passwordEncoder.matches(DatosPrueba.PASSWORD, usuario.getPassword())).isTrue();
+        verifyNoInteractions(bandejaCorreo);
+    }
+
+    @Test
+    void conDemasiadosIntentosNoSeComparaLaContrasena() {
+        usuarioConContrasena();
+        doThrow(new DemasiadosIntentosException(60)).when(controlIntentosLogin).verificarPermitido(DatosPrueba.CORREO);
+
+        assertThatThrownBy(() -> service.cambiarContrasena(AUTENTICADO, new CambioContrasenaRequest(DatosPrueba.PASSWORD, NUEVA)))
+                .isInstanceOf(DemasiadosIntentosException.class);
+        verify(controlIntentosLogin, never()).registrarFallo(any());
+        verifyNoInteractions(bandejaCorreo);
+    }
+
+    @Test
+    void nuevaQueNoCumpleLaPoliticaLanzaContrasenaInvalida() {
+        usuarioConContrasena();
+
+        assertThatThrownBy(() -> service.cambiarContrasena(AUTENTICADO, new CambioContrasenaRequest(DatosPrueba.PASSWORD, "corta")))
+                .isInstanceOfSatisfying(ContrasenaInvalidaException.class,
+                        e -> assertThat(e.getCampo()).isEqualTo("nueva"));
+        verifyNoInteractions(bandejaCorreo);
+    }
+
+    @Test
+    void nuevaIgualALaActualLanzaValidacion() {
+        usuarioConContrasena();
+
+        assertThatThrownBy(() -> service.cambiarContrasena(AUTENTICADO,
+                new CambioContrasenaRequest(DatosPrueba.PASSWORD, DatosPrueba.PASSWORD)))
+                .isInstanceOf(ValidacionException.class)
+                .hasMessage("La nueva contraseña debe ser distinta de la actual");
+        verifyNoInteractions(bandejaCorreo);
+    }
+
+    @Test
+    void cambioCorrectoGuardaElNuevoHashYEncolaAviso() {
+        Usuario usuario = usuarioConContrasena();
+
+        service.cambiarContrasena(AUTENTICADO, new CambioContrasenaRequest(DatosPrueba.PASSWORD, NUEVA));
+
+        assertThat(passwordEncoder.matches(NUEVA, usuario.getPassword())).isTrue();
+        verify(bandejaCorreo).encolarAvisoSeguridad(usuario, EventoSeguridad.CONTRASENA_CAMBIADA);
+        verify(controlIntentosLogin).reiniciar(DatosPrueba.CORREO);
+    }
+
+    @Test
+    void cambioContrasenaRequestNoMuestraLasContrasenas() {
+        assertThat(new CambioContrasenaRequest(DatosPrueba.PASSWORD, NUEVA).toString())
+                .doesNotContain(DatosPrueba.PASSWORD).doesNotContain(NUEVA);
+    }
+
+    private Usuario usuarioConContrasena() {
+        Usuario usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), passwordEncoder.encode(DatosPrueba.PASSWORD));
+        when(usuarioRepository.findById(20)).thenReturn(Optional.of(usuario));
+        return usuario;
     }
 }
