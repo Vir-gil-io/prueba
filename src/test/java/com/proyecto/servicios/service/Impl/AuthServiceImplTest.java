@@ -19,6 +19,7 @@ import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.repositorys.seguridad.DesafioAutenticacionRepository;
 import com.proyecto.servicios.security.ControlIntentosLogin;
 import com.proyecto.servicios.service.SesionIniciada;
+import com.proyecto.servicios.service.SegundoFactorService;
 import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.exception.CodigoInvalidoException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
@@ -50,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -80,6 +82,8 @@ class AuthServiceImplTest {
     private DesafioAutenticacionRepository desafios;
     @Mock
     private CodigoCorreoService codigoCorreoService;
+    @Mock
+    private SegundoFactorService segundoFactorService;
 
     private AuthServiceImpl service;
     private Usuario usuario;
@@ -87,7 +91,8 @@ class AuthServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new AuthServiceImpl(usuarioRepository, passwordEncoder, sesionService,
-                new ControlIntentosLogin(seguridad, reloj), desafios, codigoCorreoService, segundoFactor, reloj);
+                new ControlIntentosLogin(seguridad, reloj), desafios, codigoCorreoService, segundoFactorService,
+                segundoFactor, reloj);
         usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), passwordEncoder.encode(DatosPrueba.PASSWORD));
         lenient().when(usuarioRepository.findByCorreo(DatosPrueba.CORREO)).thenReturn(Optional.of(usuario));
         lenient().when(desafios.save(any())).then(returnsFirstArg());
@@ -110,6 +115,27 @@ class AuthServiceImplTest {
         assertThat(guardado.getValue().getPlataforma()).isEqualTo(Plataforma.MOVIL);
         assertThat(guardado.getValue().getDescripcionDispositivo()).isEqualTo("Pixel 8");
         verifyNoInteractions(sesionService);
+    }
+
+    @Test
+    void conTotpActivoElLoginOfreceLosTresMetodos() {
+        when(segundoFactorService.totpActivo(20)).thenReturn(true);
+        when(segundoFactorService.tieneCodigosRecuperacion(20)).thenReturn(true);
+
+        DesafioResponse respuesta = service.login(new LoginRequest(DatosPrueba.CORREO, DatosPrueba.PASSWORD));
+
+        assertThat(respuesta.metodos()).containsExactly(MetodoSegundoFactor.CORREO, MetodoSegundoFactor.TOTP,
+                MetodoSegundoFactor.RECUPERACION);
+    }
+
+    @Test
+    void demasiadosCodigosIncorrectosEnQuinceMinutosBloqueanNuevosLogins() {
+        when(desafios.sumarIntentosFallidos(eq(20), any())).thenReturn(10L);
+
+        assertThatThrownBy(() -> service.login(new LoginRequest(DatosPrueba.CORREO, DatosPrueba.PASSWORD)))
+                .isInstanceOfSatisfying(DemasiadosIntentosException.class,
+                        e -> assertThat(e.getSegundosEspera()).isEqualTo(900));
+        verify(desafios, never()).save(any());
     }
 
     @Test
@@ -257,6 +283,53 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> service.verificarSegundoFactor(correo(desafio, CODIGO)))
                 .isInstanceOf(DesafioInvalidoException.class);
+    }
+
+    @Test
+    void codigoTotpCorrectoIniciaSesion() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(segundoFactorService.totpActivo(20)).thenReturn(true);
+        when(segundoFactorService.verificarTotp(20, CODIGO)).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        LoginResponse emitido = iniciaSesionCon(desafio);
+
+        assertThat(service.verificarSegundoFactor(
+                new SegundoFactorRequest(desafio.getId(), MetodoSegundoFactor.TOTP, CODIGO))).isSameAs(emitido);
+        assertThat(desafio.getMetodoVerificado()).isEqualTo(MetodoSegundoFactor.TOTP);
+        verifyNoInteractions(codigoCorreoService);
+    }
+
+    @Test
+    void codigoTotpIncorrectoCuentaComoIntentoFallido() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(segundoFactorService.totpActivo(20)).thenReturn(true);
+        when(segundoFactorService.verificarTotp(20, CODIGO)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.verificarSegundoFactor(
+                new SegundoFactorRequest(desafio.getId(), MetodoSegundoFactor.TOTP, CODIGO)))
+                .isInstanceOf(CodigoInvalidoException.class);
+        assertThat(desafio.getIntentosFallidos()).isEqualTo(1);
+    }
+
+    @Test
+    void codigoDeRecuperacionCorrectoIniciaSesion() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(segundoFactorService.tieneCodigosRecuperacion(20)).thenReturn(true);
+        when(segundoFactorService.usarCodigoRecuperacion(20, "ABCDE-FGHJK")).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        LoginResponse emitido = iniciaSesionCon(desafio);
+
+        assertThat(service.verificarSegundoFactor(new SegundoFactorRequest(desafio.getId(),
+                MetodoSegundoFactor.RECUPERACION, "ABCDE-FGHJK"))).isSameAs(emitido);
+    }
+
+    @Test
+    void metodoRecuperacionSinCodigosNoEstaDisponible() {
+        DesafioAutenticacion desafio = desafioPendiente();
+
+        assertThatThrownBy(() -> service.verificarSegundoFactor(
+                new SegundoFactorRequest(desafio.getId(), MetodoSegundoFactor.RECUPERACION, "ABCDE-FGHJK")))
+                .isInstanceOf(MetodoNoDisponibleException.class);
     }
 
     @Test

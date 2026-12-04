@@ -16,10 +16,12 @@ import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
 import com.proyecto.servicios.repositorys.seguridad.DesafioAutenticacionRepository;
 import com.proyecto.servicios.security.ControlIntentosLogin;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.SegundoFactorService;
 import com.proyecto.servicios.service.SesionIniciada;
 import com.proyecto.servicios.service.SesionService;
 import com.proyecto.servicios.service.exception.CodigoInvalidoException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
+import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.service.exception.DesafioBloqueadoException;
 import com.proyecto.servicios.service.exception.DesafioInvalidoException;
 import com.proyecto.servicios.service.exception.MetodoNoDisponibleException;
@@ -33,7 +35,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,12 +46,20 @@ import java.util.UUID;
 @Service
 public class AuthServiceImpl implements AuthService {
 
+    /**
+     * Límite de códigos incorrectos por usuario sumando todos sus desafíos: sin él, quien conoce la
+     * contraseña podría abrir desafíos sin fin y probar códigos TOTP por fuerza bruta.
+     */
+    static final int MAX_FALLOS_SEGUNDO_FACTOR = 10;
+    static final Duration VENTANA_FALLOS_SEGUNDO_FACTOR = Duration.ofMinutes(15);
+
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final SesionService sesionService;
     private final ControlIntentosLogin controlIntentosLogin;
     private final DesafioAutenticacionRepository desafios;
     private final CodigoCorreoService codigoCorreoService;
+    private final SegundoFactorService segundoFactorService;
     private final SegundoFactorProperties propiedades;
     private final Clock clock;
     /**
@@ -62,6 +74,7 @@ public class AuthServiceImpl implements AuthService {
                            ControlIntentosLogin controlIntentosLogin,
                            DesafioAutenticacionRepository desafios,
                            CodigoCorreoService codigoCorreoService,
+                           SegundoFactorService segundoFactorService,
                            SegundoFactorProperties propiedades,
                            Clock clock) {
         this.usuarioRepository = usuarioRepository;
@@ -70,6 +83,7 @@ public class AuthServiceImpl implements AuthService {
         this.controlIntentosLogin = controlIntentosLogin;
         this.desafios = desafios;
         this.codigoCorreoService = codigoCorreoService;
+        this.segundoFactorService = segundoFactorService;
         this.propiedades = propiedades;
         this.clock = clock;
         this.hashFicticio = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -92,11 +106,17 @@ public class AuthServiceImpl implements AuthService {
 
         Usuario usuario = encontrado.get();
         verificarActivo(usuario);
+        OffsetDateTime ahora = OffsetDateTime.now(clock);
+        if (desafios.sumarIntentosFallidos(usuario.getId(), ahora.minus(VENTANA_FALLOS_SEGUNDO_FACTOR))
+                >= MAX_FALLOS_SEGUNDO_FACTOR) {
+            log.warn("Inicio de sesión rechazado para el usuario id={}: demasiados códigos incorrectos", usuario.getId());
+            throw new DemasiadosIntentosException(VENTANA_FALLOS_SEGUNDO_FACTOR.toSeconds());
+        }
         controlIntentosLogin.reiniciar(correo);
         DesafioAutenticacion desafio = desafios.save(DesafioAutenticacion.crear(usuario, request.plataforma(),
-                request.dispositivo(), OffsetDateTime.now(clock), propiedades.vigenciaDesafio()));
+                request.dispositivo(), ahora, propiedades.vigenciaDesafio()));
         log.info("Contraseña correcta del usuario id={}; falta el segundo factor", usuario.getId());
-        return new DesafioResponse(desafio.getId(), List.of(MetodoSegundoFactor.CORREO),
+        return new DesafioResponse(desafio.getId(), metodosDe(usuario.getId()),
                 propiedades.vigenciaDesafio().toSeconds(), NormalizadorTexto.enmascararCorreo(usuario.getCorreo()));
     }
 
@@ -112,11 +132,16 @@ public class AuthServiceImpl implements AuthService {
             SesionActivaException.class})
     public LoginResponse verificarSegundoFactor(SegundoFactorRequest request) {
         DesafioAutenticacion desafio = desafioPendiente(request.desafio());
+        Usuario usuario = desafio.getUsuario();
         boolean correcto = switch (request.metodo()) {
             case CORREO -> codigoCorreoService.verificar(desafio, request.codigo());
-            case TOTP, RECUPERACION -> throw new MetodoNoDisponibleException(request.metodo());
+            case TOTP -> segundoFactorService.totpActivo(usuario.getId())
+                    ? segundoFactorService.verificarTotp(usuario.getId(), request.codigo())
+                    : noDisponible(request.metodo());
+            case RECUPERACION -> segundoFactorService.tieneCodigosRecuperacion(usuario.getId())
+                    ? segundoFactorService.usarCodigoRecuperacion(usuario.getId(), request.codigo())
+                    : noDisponible(request.metodo());
         };
-        Usuario usuario = desafio.getUsuario();
         if (!correcto) {
             int restantes = desafio.registrarFallo(propiedades.maxIntentos());
             log.warn("Código de verificación incorrecto del usuario id={}; quedan {} intentos", usuario.getId(), restantes);
@@ -145,6 +170,22 @@ public class AuthServiceImpl implements AuthService {
         }
         verificarActivo(desafio.getUsuario());
         return abrirSesion(desafio);
+    }
+
+    /** El correo siempre está disponible; TOTP y recuperación solo si el usuario los activó. */
+    private List<MetodoSegundoFactor> metodosDe(Integer usuarioId) {
+        List<MetodoSegundoFactor> metodos = new ArrayList<>(List.of(MetodoSegundoFactor.CORREO));
+        if (segundoFactorService.totpActivo(usuarioId)) {
+            metodos.add(MetodoSegundoFactor.TOTP);
+        }
+        if (segundoFactorService.tieneCodigosRecuperacion(usuarioId)) {
+            metodos.add(MetodoSegundoFactor.RECUPERACION);
+        }
+        return metodos;
+    }
+
+    private static boolean noDisponible(MetodoSegundoFactor metodo) {
+        throw new MetodoNoDisponibleException(metodo);
     }
 
     private LoginResponse abrirSesion(DesafioAutenticacion desafio) {

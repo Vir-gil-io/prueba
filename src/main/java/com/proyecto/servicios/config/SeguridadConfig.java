@@ -85,6 +85,7 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.POST, "/cuentas").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.PATCH, "/cuentas").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.PUT, "/usuarios/agregar").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers(HttpMethod.POST, "/usuarios/segundo-factor/reinicio").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers("/personas", "/personas/**").hasRole(Rol.EJECUTIVO.name())
                         // Los pagos se cargan a las cuentas del titular: solo un cliente paga.
                         .requestMatchers("/pagos", "/pagos/**").hasRole(Rol.CLIENTE.name())
