@@ -13,6 +13,7 @@ import com.proyecto.servicios.model.GestoPagoErrorResponse;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
 import com.proyecto.servicios.service.exception.ConflictoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
+import com.proyecto.servicios.service.exception.CorreoNoDisponibleException;
 import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.service.exception.OnboardingException;
@@ -257,6 +258,13 @@ public class ManejadorGlobalExcepciones {
     public ResponseEntity<ErrorResponse> pagosNoDisponibles(PagosNoDisponiblesException e, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "300")
+                .body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** El proveedor de correo no está configurado o falló: el usuario puede reintentar de inmediato. */
+    @ExceptionHandler(CorreoNoDisponibleException.class)
+    public ResponseEntity<ErrorResponse> correoNoDisponible(CorreoNoDisponibleException e, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 
