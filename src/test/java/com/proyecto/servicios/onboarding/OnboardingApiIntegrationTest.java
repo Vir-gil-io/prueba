@@ -49,10 +49,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class OnboardingApiIntegrationTest extends PruebaIntegracion {
 
-    private static final String CURP_A = "PELJ900515HDFRPN09";
+    private static final String CURP_A = "PELJ900515HDFRPN07";
     private static final String RFC_A = "PELJ900515AB1";
     private static final String CORREO_A = "juan.perez@correo.com";
-    private static final String CURP_B = "GOMA850220MJCMRN05";
+    private static final String CURP_B = "GOMA850220MJCMRN04";
     private static final String RFC_B = "GOMA850220XY2";
 
     @Autowired
@@ -181,9 +181,10 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
 
         mvc.perform(json(post("/clientes"), DatosPrueba.registro()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("CLIENTE_YA_REGISTRADO"));
-        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_A, RFC_B, "otro@correo.com", LocalDate.of(1990, 5, 15))))
+        // CURP y RFC alternos con la misma fecha de nacimiento, para que solo choque el dato repetido.
+        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_A, "PELJ900515XY9", "otro@correo.com", LocalDate.of(1990, 5, 15))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("CURP_DUPLICADA"));
-        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_B, RFC_A, "otro@correo.com", LocalDate.of(1990, 5, 15))))
+        mvc.perform(json(post("/clientes"), DatosPrueba.registro("PELJ900515HJCRPN03", RFC_A, "otro@correo.com", LocalDate.of(1990, 5, 15))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("RFC_DUPLICADO"));
         mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_B, RFC_B, "JUAN.PEREZ@correo.com", LocalDate.of(1985, 2, 20))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("CORREO_DUPLICADO"));
@@ -219,6 +220,16 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.tipo").value("CONTRASENA_INVALIDA"))
                 .andExpect(jsonPath("$.errores[*].mensaje").value(hasItem("Debe contener al menos un número")));
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM clientes", Integer.class)).isZero();
+    }
+
+    /** La coherencia de CURP y RFC se reporta en su campo, como cualquier otra validación del registro. */
+    @Test
+    void registroConCurpQueNoCoincideConFechaYSexoSeRechazaEnElCampoCurp() throws Exception {
+        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_B, RFC_A, CORREO_A, LocalDate.of(1990, 5, 15))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores[*].campo").value(hasItem("datosPersonales.curp")))
+                .andExpect(jsonPath("$.errores[*].mensaje").value(hasItem("no coincide con la fecha de nacimiento")));
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM clientes", Integer.class)).isZero();
     }
 

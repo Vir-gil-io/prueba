@@ -87,7 +87,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PagoServicioIntegrationTest {
 
     private static final SimuladorGestoPago GESTOPAGO = iniciarSimulador();
-    private static final String CURP_B = "GOMA850220MJCMRN05";
+    private static final String CURP_B = "GOMA850220MJCMRN04";
     private static final String RFC_B = "GOMA850220XY2";
     private static final String CORREO_B = "ana.gomez@correo.com";
 

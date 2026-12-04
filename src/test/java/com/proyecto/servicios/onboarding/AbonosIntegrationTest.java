@@ -81,7 +81,7 @@ class AbonosIntegrationTest extends PruebaIntegracion {
         mvc.perform(json(conToken(post("/cuentas/abonos"), ejecutivo),
                         new AbonoRequest(UUID.randomUUID().toString(), numeroCuenta, new BigDecimal("500.00"), "Depósito")))
                 .andExpect(status().isCreated());
-        registrarCliente(DatosPrueba.registro("GOMA850220MJCMRN05", "GOMA850220XY2", "ana.gomez@correo.com",
+        registrarCliente(DatosPrueba.registro("GOMA850220MJCMRN04", "GOMA850220XY2", "ana.gomez@correo.com",
                 LocalDate.of(1985, 2, 20)));
         String otro = iniciarSesion("ana.gomez@correo.com", DatosPrueba.PASSWORD);
 

@@ -56,7 +56,7 @@ public class ClienteController {
                     + "de fechas de registro. Envíe {} para consultar todos. Resultado paginado.")
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = {
             @ExampleObject(name = "Todos", value = "{}"),
-            @ExampleObject(name = "Por CURP", value = "{\"curp\": \"PELJ900515HDFRPN09\"}"),
+            @ExampleObject(name = "Por CURP", value = "{\"curp\": \"PELJ900515HDFRPN07\"}"),
             @ExampleObject(name = "Por número de cuenta", value = "{\"numeroCuenta\": \"1234567897\"}"),
             @ExampleObject(name = "Activos por nombre", value = "{\"nombre\": \"juan\", \"activo\": true}"),
             @ExampleObject(name = "Registrados en un rango de fechas",

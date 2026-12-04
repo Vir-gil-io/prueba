@@ -30,7 +30,7 @@ public class MayorDeEdadValidator implements ConstraintValidator<MayorDeEdad, Lo
         int edad = Period.between(fechaNacimiento, hoy).getYears();
         if (edad > edadMaxima) {
             context.disableDefaultConstraintViolation();
-            context.buildConstraintViolationWithTemplate("no puede indicar una edad mayor a " + edadMaxima + " años")
+            context.buildConstraintViolationWithTemplate("no puede ser de hace más de " + edadMaxima + " años")
                     .addConstraintViolation();
             return false;
         }
