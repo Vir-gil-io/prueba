@@ -407,6 +407,26 @@ class PagoServicioIntegrationTest {
                 .andExpect(jsonPath("$.tipo").value("PAGO_NO_ENCONTRADO"));
     }
 
+    @Test
+    void consultaPorClaveDeIdempotenciaEncuentraSoloElPagoPropio() throws Exception {
+        String clave = UUID.randomUUID().toString();
+        pagar(servicio(clave, "100.00")).andExpect(status().isCreated());
+        pagar(servicio(UUID.randomUUID().toString(), "50.00")).andExpect(status().isCreated());
+        String criterios = "{\"claveIdempotencia\": \"" + clave + "\"}";
+
+        consultar(criterios)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.totalElementos").value(1))
+                .andExpect(jsonPath("$.datos.contenido[0].monto").value(100.0));
+
+        registrar(DatosPrueba.registro(CURP_B, RFC_B, CORREO_B, LocalDate.of(1985, 2, 20)));
+        String tokenB = login(CORREO_B);
+        mvc.perform(post("/pagos/consulta").contentType(MediaType.APPLICATION_JSON).content(criterios)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.totalElementos").value(0));
+    }
+
     // ------------------------------------------------------------------ utilidades
 
     private void catalogo() {
