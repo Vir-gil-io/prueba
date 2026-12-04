@@ -21,8 +21,7 @@ public class CorreoConfig {
     private static final Duration TIMEOUT_CONEXION = Duration.ofSeconds(5);
 
     @Bean
-    public NotificadorCorreo notificadorCorreo(CorreoProperties propiedades, RestClient.Builder restClient,
-                                               ObjectMapper json, Clock clock) {
+    public NotificadorCorreo notificadorCorreo(CorreoProperties propiedades, ObjectMapper json, Clock clock) {
         return switch (propiedades.proveedor()) {
             case ARCHIVO -> {
                 log.warn("Los correos se escriben en el archivo {}: no usar en producción",
@@ -33,7 +32,9 @@ public class CorreoConfig {
                 SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
                 fabrica.setConnectTimeout(TIMEOUT_CONEXION);
                 fabrica.setReadTimeout(propiedades.brevo().timeout());
-                yield new NotificadorBrevo(restClient.requestFactory(fabrica).build(), propiedades);
+                // RestClient propio con la fábrica del JDK: el RestClient.Builder de Boot elegiría Apache
+                // HttpClient 5, cuya versión en el classpath (la que trae Feign) no es compatible.
+                yield new NotificadorBrevo(RestClient.builder().requestFactory(fabrica).build(), propiedades);
             }
         };
     }
