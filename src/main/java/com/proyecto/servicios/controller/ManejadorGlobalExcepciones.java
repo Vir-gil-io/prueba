@@ -13,6 +13,7 @@ import com.proyecto.servicios.model.ErrorSesionActivaResponse;
 import com.proyecto.servicios.model.GestoPagoErrorResponse;
 import com.proyecto.servicios.security.SesionInvalidaException;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
+import com.proyecto.servicios.service.exception.CodigosPostalesNoDisponiblesException;
 import com.proyecto.servicios.service.exception.ConflictoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.exception.CorreoNoDisponibleException;
@@ -301,6 +302,14 @@ public class ManejadorGlobalExcepciones {
     public ResponseEntity<ErrorResponse> pagosNoDisponibles(PagosNoDisponiblesException e, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "300")
+                .body(error(e.getTipo(), e.getMessage(), List.of(), request));
+    }
+
+    /** MongoDB no respondió al consultar los códigos postales: el formulario puede capturarlos a mano. */
+    @ExceptionHandler(CodigosPostalesNoDisponiblesException.class)
+    public ResponseEntity<ErrorResponse> codigosPostalesNoDisponibles(CodigosPostalesNoDisponiblesException e,
+                                                                     HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(error(e.getTipo(), e.getMessage(), List.of(), request));
     }
 

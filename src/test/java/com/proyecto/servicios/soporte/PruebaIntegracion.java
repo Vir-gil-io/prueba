@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proyecto.servicios.client.GestoPagoAuthClient;
 import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
 import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
+import com.proyecto.servicios.repositorys.catalogo.CodigoPostalRepository;
 import com.proyecto.servicios.service.InicializadorEjecutivo;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +65,8 @@ public abstract class PruebaIntegracion {
     /** MongoDB no se usa en estas pruebas: cada clase define el catálogo que necesita. */
     @MockBean
     protected CatalogoProductoRepository catalogoProductoRepository;
+    @MockBean
+    protected CodigoPostalRepository codigoPostalRepository;
 
     @BeforeEach
     void limpiarBase() {

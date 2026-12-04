@@ -159,6 +159,39 @@ tasks.register('importCatalogo', JavaExec) {
     }
 }
 
+/**
+ * Importa el catálogo de códigos postales de SEPOMEX (TXT en ISO-8859-1) en MongoDB.
+ * Ejemplo:
+ *   .\gradlew.bat importCodigosPostales -Ptxt="C:\ruta\CPdescarga.txt"
+ *
+ * Opcionales: -PmongoUri, -PmongoDatabase, -PcodigosColeccion (por omisión codigos_postales).
+ */
+tasks.register('importCodigosPostales', JavaExec) {
+    group = 'application'
+    description = 'Importa el TXT de códigos postales de SEPOMEX en MongoDB'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.proyecto.servicios.tools.CodigosPostalesTxtImporter'
+    systemProperty 'logback.configurationFile', 'tools/logback-importador.xml'
+
+    def txt = project.findProperty('txt') ?: System.getenv('SEPOMEX_TXT')
+    def mongoUri = project.findProperty('mongoUri') ?: System.getenv('MONGODB_URI')
+    def mongoDatabase = project.findProperty('mongoDatabase') ?: System.getenv('MONGODB_DATABASE')
+    def coleccion = project.findProperty('codigosColeccion') ?: System.getenv('CODIGOS_POSTALES_COLECCION')
+
+    if (txt) {
+        systemProperty 'codigos.txt', txt.toString()
+    }
+    if (mongoUri) {
+        systemProperty 'mongodb.uri', mongoUri.toString()
+    }
+    if (mongoDatabase) {
+        systemProperty 'mongodb.database', mongoDatabase.toString()
+    }
+    if (coleccion) {
+        systemProperty 'codigos.coleccion', coleccion.toString()
+    }
+}
+
 springBoot {
     buildInfo {
     }

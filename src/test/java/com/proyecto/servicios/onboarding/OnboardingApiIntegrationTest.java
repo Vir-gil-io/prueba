@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ResolvableType;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -405,6 +407,21 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
     }
 
     @Test
+    void consultaDeCodigoPostalEsPublicaYDistingueNoEncontradoDeNoDisponible() throws Exception {
+        mvc.perform(cuerpo(post("/catalogos/codigos-postales/consulta"), "{\"codigoPostal\": \"99999\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.tipo").value("CODIGO_POSTAL_NO_ENCONTRADO"));
+        mvc.perform(cuerpo(post("/catalogos/codigos-postales/consulta"), "{\"codigoPostal\": \"123\"}"))
+                .andExpect(status().isBadRequest());
+
+        when(codigoPostalRepository.findById("99001")).thenThrow(new DataAccessResourceFailureException("sin conexión"));
+        mvc.perform(cuerpo(post("/catalogos/codigos-postales/consulta"), "{\"codigoPostal\": \"99001\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.tipo").value("CATALOGO_NO_DISPONIBLE"))
+                .andExpect(jsonPath("$.mensaje").value("No pudimos consultar los códigos postales; intenta más tarde"));
+    }
+
+    @Test
     void sincronizarCatalogoRequiereEjecutivo() throws Exception {
         mvc.perform(post("/productos/gestopago/sincronizar")).andExpect(status().isUnauthorized());
 
@@ -476,7 +493,7 @@ class OnboardingApiIntegrationTest extends PruebaIntegracion {
                 incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
             }
         }
-        assertThat(revisados).as("endpoints propios revisados").hasSize(36)
+        assertThat(revisados).as("endpoints propios revisados").hasSize(37)
                 .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos",
                         "PagoServicioController.pagar", "PagoServicioController.consultar", "PagoServicioController.verificar");
         assertThat(incumplimientos).isEmpty();
