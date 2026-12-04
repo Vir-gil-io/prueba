@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service;
 
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.ActualizacionClienteRequest;
 import com.proyecto.servicios.model.onboarding.ClienteResponse;
@@ -12,12 +13,12 @@ public interface ClienteService {
     /** Registra al cliente y, en la misma transacción, crea su cuenta y su usuario de acceso. */
     RegistroClienteResponse registrar(RegistroClienteRequest request);
 
-    /**
-     * Consulta única de clientes: id, CURP, RFC, correo, número de cuenta, nombre, apellidos, estado y
-     * rango de fechas de registro, combinables. Sin criterios devuelve todos, paginados.
-     */
-    PaginaResponse<ClienteResponse> consultar(ConsultaClientesRequest consulta);
+    /** Consulta única de clientes. Un cliente solo se ve a sí mismo; un ejecutivo ve a todos. */
+    PaginaResponse<ClienteResponse> consultar(ConsultaClientesRequest consulta, UsuarioAutenticado solicitante);
 
-    /** Actualización parcial del cliente {@code request.id()}; con {@code activo=false} aplica la baja lógica. */
-    ClienteResponse actualizar(ActualizacionClienteRequest request);
+    /**
+     * Actualización parcial. Un cliente solo modifica sus propios datos y no puede darse de baja ni
+     * reactivarse; un ejecutivo modifica a cualquier cliente.
+     */
+    ClienteResponse actualizar(ActualizacionClienteRequest request, UsuarioAutenticado solicitante);
 }

@@ -79,7 +79,7 @@ class JwtServiceTest {
                 new SeguridadProperties.Jwt(secreto, Duration.ofMinutes(60), "pruebas"),
                 new SeguridadProperties.Login(5, Duration.ofMinutes(15)),
                 new SeguridadProperties.Cors(List.of()),
-                4);
+                4, new SeguridadProperties.EjecutivoInicial("", ""));
         return new JwtService(propiedades, clock);
     }
 }

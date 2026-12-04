@@ -2,6 +2,8 @@ package com.proyecto.servicios.entity.onboarding;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -9,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import com.proyecto.servicios.enums.Rol;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
@@ -39,9 +42,14 @@ public class Usuario {
     @Column(name = "ultimo_acceso")
     private OffsetDateTime ultimoAcceso;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "cliente_id", nullable = false, updatable = false, unique = true)
+    /** Cliente titular; {@code null} solo en usuarios {@link Rol#EJECUTIVO}. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cliente_id", updatable = false, unique = true)
     private Cliente cliente;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "rol", nullable = false, length = 10, updatable = false)
+    private Rol rol = Rol.CLIENTE;
 
     @Column(name = "activo", nullable = false)
     private boolean activo = true;
@@ -52,4 +60,9 @@ public class Usuario {
     /** Hash BCrypt; nunca la contraseña en texto plano. */
     @Column(name = "password", nullable = false, length = 60)
     private String password;
+
+    /** Id del cliente titular sin cargar el proxy LAZY; {@code null} para un ejecutivo. */
+    public Integer getClienteId() {
+        return cliente == null ? null : cliente.getId();
+    }
 }

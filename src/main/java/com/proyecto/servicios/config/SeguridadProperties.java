@@ -22,7 +22,8 @@ public record SeguridadProperties(
         @Valid @NotNull @DefaultValue Jwt jwt,
         @Valid @NotNull @DefaultValue Login login,
         @Valid @NotNull @DefaultValue Cors cors,
-        @Min(4) @Max(16) @DefaultValue("10") int bcryptCosto) {
+        @Min(4) @Max(16) @DefaultValue("10") int bcryptCosto,
+        @NotNull @DefaultValue EjecutivoInicial ejecutivoInicial) {
 
     /**
      * @param secreto    clave HMAC de al menos 32 bytes; si está vacía se genera una aleatoria
@@ -47,5 +48,19 @@ public record SeguridadProperties(
 
     /** @param origenesPermitidos orígenes que pueden llamar a la API desde un navegador; vacío = ninguno */
     public record Cors(@NotNull @DefaultValue List<String> origenesPermitidos) {
+    }
+
+    /**
+     * Primer usuario EJECUTIVO, que se crea al arrancar si todavía no existe ninguno
+     * ({@code EJECUTIVO_INICIAL_CORREO} y {@code EJECUTIVO_INICIAL_PASSWORD}). Si ya hay un ejecutivo
+     * no se modifica, así que la contraseña del entorno no sobrescribe la vigente.
+     */
+    public record EjecutivoInicial(@DefaultValue("") String correo, @DefaultValue("") String password) {
+
+        /** Sin la contraseña: evita que termine en un log por accidente. */
+        @Override
+        public String toString() {
+            return "EjecutivoInicial[correo=" + correo + ", password=***]";
+        }
     }
 }

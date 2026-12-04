@@ -6,6 +6,7 @@ import com.proyecto.servicios.client.GestoPagoAuthClient;
 import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
+import com.proyecto.servicios.service.InicializadorEjecutivo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +60,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "seguridad.bcrypt-costo=4",
         "seguridad.login.max-intentos=3",
         "onboarding.saldo-inicial=0.00",
-        "seguridad.cors.origenes-permitidos=https://front.ejemplo.test"
+        "seguridad.cors.origenes-permitidos=https://front.ejemplo.test",
+        "seguridad.ejecutivo-inicial.correo=Ejecutivo@Banco.test",
+        "seguridad.ejecutivo-inicial.password=Ejecutivo#2026"
 })
 class OnboardingApiIntegrationTest {
 
@@ -68,6 +71,8 @@ class OnboardingApiIntegrationTest {
     private static final String CORREO_A = "juan.perez@correo.com";
     private static final String CURP_B = "GOMA850220MJCMRN05";
     private static final String RFC_B = "GOMA850220XY2";
+    private static final String CORREO_EJECUTIVO = "ejecutivo@banco.test";
+    private static final String PASSWORD_EJECUTIVO = "Ejecutivo#2026";
 
     @Autowired
     private MockMvc mvc;
@@ -79,6 +84,9 @@ class OnboardingApiIntegrationTest {
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMapping;
 
+    @Autowired
+    private InicializadorEjecutivo inicializadorEjecutivo;
+
     @MockBean
     private GestoPagoAuthClient gestoPagoAuthClient;
 
@@ -87,11 +95,13 @@ class OnboardingApiIntegrationTest {
         jdbcTemplate.update("DELETE FROM bitacora_gestopago");
         jdbcTemplate.update("DELETE FROM movimientos_cuenta");
         jdbcTemplate.update("DELETE FROM pagos_servicio");
-        jdbcTemplate.update("DELETE FROM usuarios");
+        jdbcTemplate.update("DELETE FROM usuarios WHERE cliente_id IS NOT NULL");
         jdbcTemplate.update("DELETE FROM cuentas");
         jdbcTemplate.update("DELETE FROM domicilios");
         jdbcTemplate.update("DELETE FROM clientes");
         jdbcTemplate.update("DELETE FROM personas");
+        // Otra clase de prueba comparte la base H2 y puede haber borrado al ejecutivo que se creó al arrancar.
+        inicializadorEjecutivo.crearSiFalta();
     }
 
     @Test
@@ -266,7 +276,7 @@ class OnboardingApiIntegrationTest {
                 .andExpect(jsonPath("$.errores[*].campo").value(hasItem("numeroCuenta")));
         mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"activo\":false}"), token))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errores[0].campo").value("id"));
-        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":999999,\"activo\":false}"), token))
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":999999,\"activo\":false}"), loginEjecutivo()))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("CLIENTE_NO_ENCONTRADO"));
 
         mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteId
@@ -286,7 +296,7 @@ class OnboardingApiIntegrationTest {
         String numeroCuenta = JsonPath.read(registro, "$.datos.cuenta.numeroCuenta");
         String token = login(CORREO_A, DatosPrueba.PASSWORD);
 
-        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteId + ",\"activo\":false}"), token))
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteId + ",\"activo\":false}"), loginEjecutivo()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.datos.activo").value(false))
                 .andExpect(jsonPath("$.datos.fechaBaja").isNotEmpty());
@@ -306,7 +316,7 @@ class OnboardingApiIntegrationTest {
     @Test
     void reglasDeCuentas() throws Exception {
         Integer clienteId = JsonPath.read(registrar(DatosPrueba.registro()), "$.datos.cliente.id");
-        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+        String token = loginEjecutivo();
 
         String nueva = mvc.perform(conToken(cuerpo(post("/cuentas"), "{\"clienteId\":" + clienteId + "}"), token))
                 .andExpect(status().isCreated())
@@ -331,8 +341,7 @@ class OnboardingApiIntegrationTest {
 
     @Test
     void personasAltaConsultaActualizacionYEliminacion() throws Exception {
-        registrar(DatosPrueba.registro());
-        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+        String token = loginEjecutivo();
 
         String alta = mvc.perform(conToken(cuerpo(post("/personas"),
                         "{\"nombre\":\"María\",\"apellidoPaterno\":\"Hernández\",\"apellidoMaterno\":\"Ruiz\"}"), token))
@@ -356,6 +365,65 @@ class OnboardingApiIntegrationTest {
                 .andExpect(jsonPath("$.datos.id").value(personaId));
         mvc.perform(conToken(cuerpo(delete("/personas"), "{\"id\":" + personaId + "}"), token))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.tipo").value("PERSONA_NO_ENCONTRADA"));
+    }
+
+    /**
+     * Un CLIENTE solo ve y modifica lo suyo y no administra cuentas, usuarios ni personas; un EJECUTIVO
+     * administra a todos pero no paga servicios.
+     */
+    @Test
+    void permisosPorRolClienteYEjecutivo() throws Exception {
+        String registroA = registrar(DatosPrueba.registro());
+        Integer clienteA = JsonPath.read(registroA, "$.datos.cliente.id");
+        String cuentaA = JsonPath.read(registroA, "$.datos.cuenta.numeroCuenta");
+        String registroB = registrar(DatosPrueba.registro(CURP_B, RFC_B, "ana.gomez@correo.com", LocalDate.of(1985, 2, 20)));
+        Integer clienteB = JsonPath.read(registroB, "$.datos.cliente.id");
+        String cuentaB = JsonPath.read(registroB, "$.datos.cuenta.numeroCuenta");
+        String tokenA = login(CORREO_A, DatosPrueba.PASSWORD);
+
+        // Consultas: el cliente solo se ve a sí mismo, aunque pida explícitamente a otro.
+        consultaConUnResultado("/clientes/consulta", "{}", tokenA, clienteA);
+        sinResultados("/clientes/consulta", "{\"id\":" + clienteB + "}", tokenA);
+        sinResultados("/clientes/consulta", "{\"curp\":\"" + CURP_B + "\"}", tokenA);
+        sinResultados("/cuentas/consulta", "{\"numeroCuenta\":\"" + cuentaB + "\"}", tokenA);
+        sinResultados("/usuarios/consulta", "{\"clienteId\":" + clienteB + "}", tokenA);
+        mvc.perform(conToken(cuerpo(post("/cuentas/consulta"), "{}"), tokenA))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.datos.totalElementos").value(1))
+                .andExpect(jsonPath("$.datos.contenido[0].numeroCuenta").value(cuentaA));
+
+        // Modificaciones: solo sus datos, sin baja lógica ni operaciones de administración.
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteB + ",\"contacto\":{\"telefonoAlternativo\":\"5511112222\"}}"), tokenA))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("OPERACION_NO_AUTORIZADA"));
+        mvc.perform(conToken(cuerpo(patch("/clientes"), "{\"id\":" + clienteA + ",\"activo\":false}"), tokenA))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("OPERACION_NO_AUTORIZADA"));
+        mvc.perform(conToken(cuerpo(post("/cuentas"), "{\"clienteId\":" + clienteA + ",\"saldoInicial\":1000000}"), tokenA))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("ACCESO_DENEGADO"));
+        mvc.perform(conToken(cuerpo(patch("/cuentas"), "{\"numeroCuenta\":\"" + cuentaB + "\",\"estatus\":\"BLOQUEADA\"}"), tokenA))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("ACCESO_DENEGADO"));
+        mvc.perform(conToken(cuerpo(put("/usuarios/agregar"), "{\"clienteId\":" + clienteB + ",\"password\":\"Segura#2024\"}"), tokenA))
+                .andExpect(status().isForbidden());
+        mvc.perform(conToken(cuerpo(post("/personas/consulta"), "{}"), tokenA)).andExpect(status().isForbidden());
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cuentas", Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject("SELECT estatus FROM cuentas WHERE numero_cuenta = ?", String.class, cuentaB))
+                .isEqualTo("ACTIVA");
+
+        // El ejecutivo ve y administra a todos, pero no paga.
+        String respuestaLogin = mvc.perform(json(post("/auth/login"), new LoginRequest(CORREO_EJECUTIVO, PASSWORD_EJECUTIVO)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.usuario.rol").value("EJECUTIVO"))
+                .andExpect(jsonPath("$.datos.usuario.clienteId").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        String tokenEjecutivo = JsonPath.read(respuestaLogin, "$.datos.token");
+        mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{}"), tokenEjecutivo))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.datos.totalElementos").value(2));
+        mvc.perform(conToken(cuerpo(patch("/cuentas"), "{\"numeroCuenta\":\"" + cuentaB + "\",\"estatus\":\"BLOQUEADA\"}"), tokenEjecutivo))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.datos.estatus").value("BLOQUEADA"));
+        mvc.perform(conToken(cuerpo(post("/pagos/consulta"), "{}"), tokenEjecutivo))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.tipo").value("ACCESO_DENEGADO"));
+
+        // El registro público siempre crea clientes, y un ejecutivo no se puede crear desde la API.
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM usuarios WHERE rol = 'EJECUTIVO'", Integer.class)).isEqualTo(1);
+        assertThat(inicializadorEjecutivo.crearSiFalta()).as("idempotente: ya existe").isFalse();
     }
 
     @Test
@@ -444,6 +512,16 @@ class OnboardingApiIntegrationTest {
                 .andExpect(jsonPath("$.mensaje").value("Se encontró 1 registro"))
                 .andExpect(jsonPath("$.datos.totalElementos").value(1))
                 .andExpect(jsonPath("$.datos.contenido[0].id").value(idEsperado));
+    }
+
+    private void sinResultados(String ruta, String criterios, String token) throws Exception {
+        mvc.perform(conToken(cuerpo(post(ruta), criterios), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.totalElementos").value(0));
+    }
+
+    private String loginEjecutivo() throws Exception {
+        return login(CORREO_EJECUTIVO, PASSWORD_EJECUTIVO);
     }
 
     private String registrar(RegistroClienteRequest request) throws Exception {

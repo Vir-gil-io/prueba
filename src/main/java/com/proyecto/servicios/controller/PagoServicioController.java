@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Pagos de servicios", description = "Pagos de servicios y recargas con GestoPago, con cargo a la cuenta "
+@Tag(name = "Pagos de servicios", description = "Pagos de servicios y recargas con GestoPago (solo CLIENTE), con cargo a la cuenta "
         + "del cliente autenticado")
 @RestController
 @RequestMapping(value = "/pagos", produces = MediaType.APPLICATION_JSON_VALUE)

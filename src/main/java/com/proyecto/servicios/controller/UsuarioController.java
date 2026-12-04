@@ -10,6 +10,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Usuarios", description = "Usuarios de acceso de los clientes")
+@Tag(name = "Usuarios", description = "Usuarios de acceso. Un CLIENTE consulta solo su usuario; agregar usuarios es exclusivo del EJECUTIVO")
 @RestController
 @RequestMapping(value = "/usuarios", produces = MediaType.APPLICATION_JSON_VALUE)
 public class UsuarioController {
@@ -41,8 +44,9 @@ public class UsuarioController {
             @ExampleObject(name = "Por correo", value = "{\"correo\": \"juan.perez@correo.com\"}")}))
     @PostMapping(value = "/consulta", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RespuestaApi<PaginaResponse<UsuarioResponse>>> consultar(
-            @Valid @RequestBody ConsultaUsuariosRequest consulta) {
-        return ResponseEntity.ok(RespuestaApi.consulta(usuarioService.consultar(consulta)));
+            @Valid @RequestBody ConsultaUsuariosRequest consulta,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok(RespuestaApi.consulta(usuarioService.consultar(consulta, usuario)));
     }
 
     @Operation(operationId = "agregarUsuario", summary = "Agregar el usuario de acceso de un cliente",

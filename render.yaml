@@ -58,6 +58,14 @@ services:
         sync: false
       - key: GESTOPAGO_VECTOR_CIFRADO
         sync: false
+      # Primer usuario EJECUTIVO (administra clientes y cuentas). Se crea al arrancar si no existe.
+      - key: EJECUTIVO_INICIAL_CORREO
+        sync: false
+      - key: EJECUTIVO_INICIAL_PASSWORD
+        sync: false
+      # Orígenes del front web (separados por coma); vacío = ningún navegador puede llamar a la API.
+      - key: CORS_ORIGENES_PERMITIDOS
+        sync: false
 
 databases:
   - name: onboarding-db

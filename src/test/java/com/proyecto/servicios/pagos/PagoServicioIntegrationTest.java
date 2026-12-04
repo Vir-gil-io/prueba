@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.client.CifradorGestoPago;
 import com.proyecto.servicios.client.GestoPagoAuthClient;
+import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.pagos.PagoServicioRequest;
 import com.proyecto.servicios.onboarding.DatosPrueba;
@@ -118,7 +119,7 @@ class PagoServicioIntegrationTest {
         jdbcTemplate.update("DELETE FROM bitacora_gestopago");
         jdbcTemplate.update("DELETE FROM movimientos_cuenta");
         jdbcTemplate.update("DELETE FROM pagos_servicio");
-        jdbcTemplate.update("DELETE FROM usuarios");
+        jdbcTemplate.update("DELETE FROM usuarios WHERE cliente_id IS NOT NULL");
         jdbcTemplate.update("DELETE FROM cuentas");
         jdbcTemplate.update("DELETE FROM domicilios");
         jdbcTemplate.update("DELETE FROM clientes");
@@ -329,7 +330,7 @@ class PagoServicioIntegrationTest {
 
     @Test
     void pagosSimultaneosNoPuedenGastarElMismoSaldo() throws Exception {
-        UsuarioAutenticado usuario = new UsuarioAutenticado(null, clienteId, DatosPrueba.CORREO);
+        UsuarioAutenticado usuario = new UsuarioAutenticado(null, clienteId, DatosPrueba.CORREO, Rol.CLIENTE);
         CountDownLatch salida = new CountDownLatch(1);
         ExecutorService hilos = Executors.newFixedThreadPool(2);
         try {

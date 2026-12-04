@@ -9,6 +9,22 @@
 Swagger UI: `http://localhost:8081/swagger-ui.html`. Los endpoints de clientes, cuentas, usuarios y personas requieren
 el JWT de `POST /auth/login` (botón **Authorize**).
 
+## Roles y permisos
+
+Cada usuario tiene un rol. Se valida por ruta en `SeguridadConfig` y por dueño del dato en los servicios.
+
+| Operación | CLIENTE | EJECUTIVO |
+| --- | --- | --- |
+| `POST /clientes/consulta`, `/cuentas/consulta`, `/usuarios/consulta` | Solo sus propios datos | Todos |
+| `PATCH /clientes` | Solo sus datos; no puede darse de baja ni reactivarse | Cualquier cliente, incluida la baja lógica |
+| `POST /cuentas`, `PATCH /cuentas`, `PUT /usuarios/agregar`, `/personas` | 403 | Sí |
+| `/pagos` | Sí, con sus cuentas | 403 |
+
+- **Cuentas de CLIENTE:** el registro público (`POST /clientes`) siempre crea un usuario CLIENTE.
+- **Primer EJECUTIVO:** se crea al arrancar si no existe ninguno, con `EJECUTIVO_INICIAL_CORREO` y `EJECUTIVO_INICIAL_PASSWORD`. La contraseña debe cumplir la política. Si ya existe un ejecutivo, esas variables no lo modifican.
+- **Respuesta del login:** `POST /auth/login` devuelve `datos.usuario.rol` para que el front decida qué pantallas mostrar.
+- **CORS:** un front web en otro dominio necesita su origen en `CORS_ORIGENES_PERMITIDOS`, separado por comas. Las apps móviles nativas no usan CORS.
+
 ## Convenciones de la API
 
 - **Sin datos en la URL:** ningún endpoint usa `@PathVariable` ni `@RequestParam`. Todo llega en el cuerpo como DTO

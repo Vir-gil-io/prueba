@@ -11,6 +11,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Cuentas", description = "Cuentas bancarias de los clientes")
+@Tag(name = "Cuentas", description = "Cuentas bancarias de los clientes. Un CLIENTE consulta solo sus cuentas; crear cuentas y cambiar su estatus es exclusivo del EJECUTIVO")
 @RestController
 @RequestMapping(value = "/cuentas", produces = MediaType.APPLICATION_JSON_VALUE)
 public class CuentaController {
@@ -50,8 +53,9 @@ public class CuentaController {
             @ExampleObject(name = "Cuentas activas", value = "{\"estatus\": \"ACTIVA\", \"pagina\": 0, \"tamanio\": 20}")}))
     @PostMapping(value = "/consulta", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RespuestaApi<PaginaResponse<CuentaResponse>>> consultar(
-            @Valid @RequestBody ConsultaCuentasRequest consulta) {
-        return ResponseEntity.ok(RespuestaApi.consulta(cuentaService.consultar(consulta)));
+            @Valid @RequestBody ConsultaCuentasRequest consulta,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok(RespuestaApi.consulta(cuentaService.consultar(consulta, usuario)));
     }
 
     @Operation(operationId = "actualizarCuenta", summary = "Actualizar parcialmente una cuenta",

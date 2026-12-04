@@ -1,5 +1,6 @@
 package com.proyecto.servicios.config;
 
+import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.security.JwtAuthenticationFilter;
 import com.proyecto.servicios.security.JwtService;
 import com.proyecto.servicios.security.ManejadorErroresSeguridad;
@@ -29,6 +30,9 @@ import java.util.List;
 /**
  * Seguridad de la API: sin sesiones (JWT en cada petición), denegar por defecto y abrir solo lo
  * indispensable: login, alta de clientes, catálogo de productos, documentación y salud.
+ *
+ * <p>Autorización en dos niveles: aquí, por rol y ruta (lo que solo hace un {@link Rol#EJECUTIVO} o un
+ * {@link Rol#CLIENTE}); en los servicios, por dueño del dato (un cliente solo ve y modifica lo suyo).</p>
  */
 @Configuration
 @EnableWebSecurity
@@ -70,6 +74,15 @@ public class SeguridadConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/auth/login", "/clientes").permitAll()
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
+                        // Administración: abrir cuentas (con saldo inicial), cambiar su estatus, crear usuarios
+                        // y el módulo de personas. Un cliente no puede darse saldo ni desbloquear su cuenta.
+                        .requestMatchers(HttpMethod.POST, "/cuentas").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers(HttpMethod.PATCH, "/cuentas").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers(HttpMethod.PUT, "/usuarios/agregar").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers("/personas", "/personas/**").hasRole(Rol.EJECUTIVO.name())
+                        // Los pagos se cargan a las cuentas del titular: solo un cliente paga.
+                        .requestMatchers("/pagos", "/pagos/**").hasRole(Rol.CLIENTE.name())
+                        // Consultas y actualización de datos: ambos roles; el servicio limita al cliente a lo suyo.
                         .anyRequest().authenticated())
                 .exceptionHandling(errores -> errores
                         .authenticationEntryPoint(manejadorErrores)

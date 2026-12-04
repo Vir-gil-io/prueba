@@ -35,7 +35,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String USUARIO_INACTIVO = "USUARIO_INACTIVO";
 
     private static final String PREFIJO_BEARER = "Bearer ";
-    private static final List<SimpleGrantedAuthority> PERMISOS = List.of(new SimpleGrantedAuthority("ROLE_CLIENTE"));
 
     private final JwtService jwtService;
     private final UsuarioService usuarioService;
@@ -62,7 +61,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             UsuarioAutenticado usuario = usuarioService.obtenerUsuarioActivo(usuarioId);
 
             UsernamePasswordAuthenticationToken autenticacion =
-                    UsernamePasswordAuthenticationToken.authenticated(usuario, null, PERMISOS);
+                    UsernamePasswordAuthenticationToken.authenticated(usuario, null,
+                            List.of(new SimpleGrantedAuthority(usuario.rol().autoridad())));
             autenticacion.setDetails(detallesSource.buildDetails(request));
             SecurityContext contexto = SecurityContextHolder.createEmptyContext();
             contexto.setAuthentication(autenticacion);
