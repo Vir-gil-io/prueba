@@ -30,13 +30,13 @@ public final class CatalogoPrueba {
         return producto;
     }
 
-    /** Recarga de monto fijo (tipoFront 1, idCatTipoServicio 1). */
+    /** Recarga de monto fijo (tipoFront 1, idCatTipoServicio 1). GestoPago manda códigos en tipoReferencia. */
     public static CatalogoProducto recarga(int idServicio, int idProducto, String servicio, String precio) {
-        return producto(idServicio, idProducto, servicio, servicio + " $" + precio, 1, 1, precio, "Número celular");
+        return producto(idServicio, idProducto, servicio, servicio + " $" + precio, 1, 1, precio, "a");
     }
 
     /** Pago de servicio con comisión (tipoFront 2, idCatTipoServicio 5): el precio es la comisión. */
     public static CatalogoProducto pagoServicio(int idServicio, String servicio, String comision) {
-        return producto(idServicio, 1, servicio, servicio, 5, 2, comision, "Número de servicio");
+        return producto(idServicio, 1, servicio, servicio, 5, 2, comision, "b");
     }
 }

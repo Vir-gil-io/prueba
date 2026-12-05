@@ -1,6 +1,7 @@
 package com.proyecto.servicios.service.catalogo;
 
 import com.proyecto.servicios.config.CatalogoProperties;
+import com.proyecto.servicios.entity.gestopago.CatalogoProducto;
 import com.proyecto.servicios.enums.DatoPago;
 import com.proyecto.servicios.enums.GrupoCatalogo;
 import com.proyecto.servicios.model.gestopago.ServicioCatalogoResponse;
@@ -65,9 +66,9 @@ class AgrupadorCatalogoTest {
     @Test
     void cadaServicioIndicaQueDatoPide() {
         List<ServicioCatalogoResponse> servicios = agrupador.agrupar(List.of(
-                producto(133, 1, "Telcel", "Telcel $50", 1, 1, "50.00", "Teléfono"),
+                producto(133, 1, "Telcel", "Telcel $50", 1, 1, "50.00", "a"),
                 producto(700, 1, "Tarjeta de regalo", "Tarjeta $200", 10, 1, "200.00", ""),
-                producto(166, 1, "CFE", "CFE", 5, 2, "12.00", "Número de servicio"),
+                producto(166, 1, "CFE", "CFE", 5, 2, "12.00", "b"),
                 producto(300, 1, "Consulta de saldo", "Consulta", 5, 4, "0.00", "Referencia")));
 
         assertThat(servicios).extracting(ServicioCatalogoResponse::idServicio, ServicioCatalogoResponse::datoPago)
@@ -96,21 +97,28 @@ class AgrupadorCatalogoTest {
     }
 
     @Test
-    void descripcionUsaSoloDatosDelCatalogo() {
-        ServicioCatalogoResponse cfe = agrupador.agrupar(List.of(pagoServicio(166, "CFE", "12.00"))).get(0);
-        ServicioCatalogoResponse sinReferencia = agrupador.agrupar(List.of(
-                producto(167, 1, "Agua", "Agua", 5, 2, "8.00", "  "))).get(0);
+    void descripcionDiceQueDatoSePideSinCodigosDelProveedor() {
+        List<ServicioCatalogoResponse> servicios = agrupador.agrupar(List.of(
+                recarga(133, 1, "Telcel", "50.00"),
+                recarga(133, 2, "Telcel", "100.00"),
+                pagoServicio(166, "CFE", "12.00"),
+                producto(700, 1, "Tarjeta de regalo", "Tarjeta $200", 10, 1, "200.00", "bc"),
+                producto(300, 1, "Consulta de saldo", "Consulta", 5, 4, "0.00", "c")));
 
-        assertThat(cfe.descripcion()).contains("Servicios", "comisión", "Número de servicio");
-        assertThat(sinReferencia.descripcion()).isNotBlank().doesNotEndWith(":").doesNotEndWith(" ");
+        assertThat(servicios).extracting(ServicioCatalogoResponse::idServicio, ServicioCatalogoResponse::descripcion)
+                .containsExactlyInAnyOrder(
+                        tuple(133, "Recargas. Montos fijos. Necesitas el número celular a 10 dígitos."),
+                        tuple(166, "Servicios. Pago de servicio con comisión. Necesitas la referencia de tu recibo."),
+                        tuple(700, "Tarjetas y entretenimiento. Monto fijo. Recibes tu código en el comprobante."),
+                        tuple(300, "Servicios. No disponible por ahora."));
     }
 
     @Test
-    void datoACapturarSeMuestraSinEspaciosDosPuntosNiPuntosFinales() {
+    void tipoReferenciaSeEntregaSinEspaciosDosPuntosNiPuntosFinales() {
         ServicioCatalogoResponse servicio = agrupador.agrupar(List.of(
-                producto(168, 1, "Gas", "Gas", 5, 2, "8.00", "  Número de contrato : .. "))).get(0);
+                producto(168, 1, "Gas", "Gas", 5, 2, "8.00", "  bc : .. "))).get(0);
 
-        assertThat(servicio.descripcion()).endsWith(" Dato a capturar: Número de contrato.");
+        assertThat(servicio.tipoReferencia()).isEqualTo("bc");
     }
 
     @Test
@@ -120,7 +128,18 @@ class AgrupadorCatalogoTest {
         ServicioCatalogoResponse servicio = assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
                 agrupador.agrupar(List.of(producto(169, 1, "Peaje", "Peaje", 5, 2, "8.00", referencia))).get(0));
 
-        assertThat(servicio.descripcion()).endsWith("final.");
+        assertThat(servicio.tipoReferencia()).endsWith("final");
+    }
+
+    @Test
+    void leyendaSinSaltosDeLineaHtml() {
+        CatalogoProducto afore = producto(778, 1, "Aportacion AFORE", "Aportaciones", 1, 2, "0.00", "b");
+        // Así llega en el CSV del proveedor: etiquetas <br> y la secuencia "\n" escrita como texto.
+        afore.setLegend("Conserve su comprobante. <br>\\n <BR/>\nServicio provisto por GESTO PAGO.");
+
+        ServicioCatalogoResponse servicio = agrupador.agrupar(List.of(afore)).get(0);
+
+        assertThat(servicio.legend()).isEqualTo("Conserve su comprobante. Servicio provisto por GESTO PAGO");
     }
 
     @Test

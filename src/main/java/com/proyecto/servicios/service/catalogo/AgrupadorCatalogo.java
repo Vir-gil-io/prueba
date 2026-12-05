@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -29,6 +30,9 @@ public class AgrupadorCatalogo {
     static final int TIPO_FRONT_PAGO_SERVICIO = 2;
 
     private static final String MARCADOR_ID = "{idServicio}";
+
+    /** {@code <br>}, {@code <br/>} o la secuencia de texto "\n"; sin cuantificadores anidados. */
+    private static final Pattern SALTOS_HTML = Pattern.compile("<br\\s*/?>|\\\\n", Pattern.CASE_INSENSITIVE);
 
     private static final Comparator<CatalogoProducto> POR_PRECIO = Comparator
             .comparing(CatalogoProducto::getPrecio, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -65,6 +69,7 @@ public class AgrupadorCatalogo {
         boolean montoFijo = Objects.equals(tipoFront, TIPO_FRONT_MONTO_FIJO);
         boolean pagoServicio = Objects.equals(tipoFront, TIPO_FRONT_PAGO_SERVICIO);
         String tipoReferencia = primerTexto(ordenados, CatalogoProducto::getTipoReferencia);
+        DatoPago datoPago = DatoPago.de(tipoFront, primero.getIdCatTipoServicio());
         BigDecimal precioPrimero = primero.getPrecio();
         return new ServicioCatalogoResponse(
                 idServicio,
@@ -74,9 +79,9 @@ public class AgrupadorCatalogo {
                 propiedades.urlLogos().replace(MARCADOR_ID, String.valueOf(idServicio)),
                 tipoFront,
                 tipoReferencia,
-                DatoPago.de(tipoFront, primero.getIdCatTipoServicio()),
-                primerTexto(ordenados, CatalogoProducto::getLegend),
-                descripcion(grupo, montoFijo, pagoServicio, ordenados.size(), tipoReferencia),
+                datoPago,
+                primerTexto(ordenados, producto -> sinSaltosHtml(producto.getLegend())),
+                descripcion(grupo, montoFijo, pagoServicio, ordenados.size(), datoPago),
                 montoFijo || pagoServicio,
                 montoFijo ? precioPrimero : null,
                 pagoServicio ? precioPrimero : null,
@@ -87,21 +92,33 @@ public class AgrupadorCatalogo {
                         .toList());
     }
 
-    /** Solo datos del catálogo: grupo, forma de pago y el dato que se captura. */
+    /**
+     * Solo datos del catálogo: grupo, forma de pago y el dato que se captura. El dato sale de {@link DatoPago}:
+     * {@code tipoReferencia} trae códigos del proveedor ("a", "b", "bc") que no le dicen nada al cliente.
+     */
     private static String descripcion(GrupoCatalogo grupo, boolean montoFijo, boolean pagoServicio,
-                                      int cantidadProductos, String tipoReferencia) {
+                                      int cantidadProductos, DatoPago datoPago) {
         StringBuilder texto = new StringBuilder(grupo.nombre()).append(". ");
         if (montoFijo) {
             texto.append(cantidadProductos == 1 ? "Monto fijo." : "Montos fijos.");
         } else if (pagoServicio) {
             texto.append("Pago de servicio con comisión.");
         } else {
-            texto.append("No disponible por ahora.");
+            return texto.append("No disponible por ahora.").toString();
         }
-        if (tipoReferencia != null) {
-            texto.append(" Dato a capturar: ").append(tipoReferencia).append('.');
-        }
-        return texto.toString();
+        return texto.append(switch (datoPago) {
+            case TELEFONO -> " Necesitas el número celular a 10 dígitos.";
+            case REFERENCIA -> " Necesitas la referencia de tu recibo.";
+            case NINGUNO -> " Recibes tu código en el comprobante.";
+        }).toString();
+    }
+
+    /**
+     * Algunas leyendas del proveedor traen saltos de línea en HTML ({@code <br>}) o la secuencia "\n"
+     * escrita como texto. Se cambian por espacios: la web y la app muestran texto plano, nunca HTML.
+     */
+    private static String sinSaltosHtml(String leyenda) {
+        return leyenda == null ? null : SALTOS_HTML.matcher(leyenda).replaceAll(" ");
     }
 
     /** Primer valor con texto entre los productos, sin espacios ni puntuación final. */
