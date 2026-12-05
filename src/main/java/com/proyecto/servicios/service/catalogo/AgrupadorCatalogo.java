@@ -2,6 +2,7 @@ package com.proyecto.servicios.service.catalogo;
 
 import com.proyecto.servicios.config.CatalogoProperties;
 import com.proyecto.servicios.entity.gestopago.CatalogoProducto;
+import com.proyecto.servicios.enums.DatoPago;
 import com.proyecto.servicios.enums.GrupoCatalogo;
 import com.proyecto.servicios.model.gestopago.ProductoCatalogoResponse;
 import com.proyecto.servicios.model.gestopago.ServicioCatalogoResponse;
@@ -73,6 +74,7 @@ public class AgrupadorCatalogo {
                 propiedades.urlLogos().replace(MARCADOR_ID, String.valueOf(idServicio)),
                 tipoFront,
                 tipoReferencia,
+                DatoPago.de(tipoFront, primero.getIdCatTipoServicio()),
                 primerTexto(ordenados, CatalogoProducto::getLegend),
                 descripcion(grupo, montoFijo, pagoServicio, ordenados.size(), tipoReferencia),
                 montoFijo || pagoServicio,

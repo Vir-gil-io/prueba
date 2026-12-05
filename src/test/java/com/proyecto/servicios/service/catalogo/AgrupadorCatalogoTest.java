@@ -1,6 +1,7 @@
 package com.proyecto.servicios.service.catalogo;
 
 import com.proyecto.servicios.config.CatalogoProperties;
+import com.proyecto.servicios.enums.DatoPago;
 import com.proyecto.servicios.enums.GrupoCatalogo;
 import com.proyecto.servicios.model.gestopago.ServicioCatalogoResponse;
 import com.proyecto.servicios.soporte.CatalogoPrueba;
@@ -13,6 +14,7 @@ import static com.proyecto.servicios.soporte.CatalogoPrueba.pagoServicio;
 import static com.proyecto.servicios.soporte.CatalogoPrueba.producto;
 import static com.proyecto.servicios.soporte.CatalogoPrueba.recarga;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class AgrupadorCatalogoTest {
@@ -58,6 +60,22 @@ class AgrupadorCatalogoTest {
         assertThat(servicio.disponible()).isFalse();
         assertThat(servicio.montoDesde()).isNull();
         assertThat(servicio.comision()).isNull();
+    }
+
+    @Test
+    void cadaServicioIndicaQueDatoPide() {
+        List<ServicioCatalogoResponse> servicios = agrupador.agrupar(List.of(
+                producto(133, 1, "Telcel", "Telcel $50", 1, 1, "50.00", "Teléfono"),
+                producto(700, 1, "Tarjeta de regalo", "Tarjeta $200", 10, 1, "200.00", ""),
+                producto(166, 1, "CFE", "CFE", 5, 2, "12.00", "Número de servicio"),
+                producto(300, 1, "Consulta de saldo", "Consulta", 5, 4, "0.00", "Referencia")));
+
+        assertThat(servicios).extracting(ServicioCatalogoResponse::idServicio, ServicioCatalogoResponse::datoPago)
+                .containsExactlyInAnyOrder(
+                        tuple(133, DatoPago.TELEFONO),
+                        tuple(700, DatoPago.NINGUNO),
+                        tuple(166, DatoPago.REFERENCIA),
+                        tuple(300, DatoPago.NINGUNO));
     }
 
     @Test
