@@ -33,7 +33,7 @@ public record SeguridadProperties(
      */
     public record Jwt(
             @DefaultValue("") String secreto,
-            @NotNull @DefaultValue("60m") Duration expiracion,
+            @NotNull @DefaultValue("15m") Duration expiracion,
             @NotBlank @DefaultValue("servicios-proyecto") String emisor) {
     }
 

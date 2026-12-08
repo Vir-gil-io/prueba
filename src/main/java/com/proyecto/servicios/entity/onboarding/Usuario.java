@@ -1,5 +1,6 @@
 package com.proyecto.servicios.entity.onboarding;
 
+import com.proyecto.servicios.enums.Rol;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,16 +12,21 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import com.proyecto.servicios.enums.Rol;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
 
 /** Usuario de acceso del cliente. El correo es el nombre de usuario. */
+/*
+ * DynamicUpdate: un inicio de sesión que solo cambia ultimo_acceso no debe reescribir activo, password ni
+ * correo con los valores que leyó antes de bloquear la fila (una baja o un cambio de contraseña simultáneos).
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "usuarios")
 @Getter
 @Setter

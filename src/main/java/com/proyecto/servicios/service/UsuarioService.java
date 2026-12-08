@@ -5,6 +5,7 @@ import com.proyecto.servicios.model.PaginaResponse;
 import com.proyecto.servicios.model.onboarding.AgregarUsuarioRequest;
 import com.proyecto.servicios.model.onboarding.ConsultaUsuariosRequest;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
+import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 
 public interface UsuarioService {
@@ -24,12 +25,18 @@ public interface UsuarioService {
      */
     PaginaResponse<UsuarioResponse> consultar(ConsultaUsuariosRequest consulta, UsuarioAutenticado solicitante);
 
-    /** Replica en el usuario el correo y el estado del cliente (baja lógica = usuario inactivo). */
+    /**
+     * Replica en el usuario el correo y el estado del cliente (baja lógica = usuario inactivo). Una baja
+     * también cierra la sesión activa del usuario.
+     */
     void sincronizarConCliente(Cliente cliente);
 
     /** {@code true} si otro cliente distinto de {@code clienteIdExcluido} ya usa el correo. */
     boolean correoEnUso(String correo, Integer clienteIdExcluido);
 
-    /** Usuario del token: debe existir y estar activo. */
-    UsuarioAutenticado obtenerUsuarioActivo(Integer usuarioId);
+    /**
+     * Cambia la contraseña del usuario autenticado. Una contraseña actual incorrecta cuenta como intento
+     * fallido de inicio de sesión; al cambiarla se avisa por correo.
+     */
+    void cambiarContrasena(UsuarioAutenticado usuario, CambioContrasenaRequest request);
 }

@@ -3,13 +3,22 @@ package com.proyecto.servicios.controller;
 import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
+import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
+import com.proyecto.servicios.model.seguridad.DesafioRequest;
+import com.proyecto.servicios.model.seguridad.DesafioResponse;
+import com.proyecto.servicios.model.seguridad.EnvioCodigoResponse;
+import com.proyecto.servicios.model.seguridad.SegundoFactorRequest;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,15 +30,55 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final UsuarioService usuarioService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, UsuarioService usuarioService) {
         this.authService = authService;
+        this.usuarioService = usuarioService;
     }
 
-    @Operation(operationId = "iniciarSesion", summary = "Iniciar sesión", description = "Devuelve en datos.token un JWT para el header Authorization: Bearer <token>. Público.")
+    @Operation(operationId = "iniciarSesion", summary = "Iniciar sesión (paso 1: contraseña)",
+            description = "Si la contraseña es correcta devuelve un desafío; el token se obtiene al verificar el segundo factor. Público.")
     @SecurityRequirements
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<RespuestaApi<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(RespuestaApi.exito("Inicio de sesión exitoso", authService.login(request)));
+    public ResponseEntity<RespuestaApi<DesafioResponse>> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(RespuestaApi.exito("Confirma tu identidad para continuar", authService.login(request)));
+    }
+
+    @Operation(operationId = "enviarCodigoCorreo", summary = "Enviar el código por correo",
+            description = "Envía un código de 6 dígitos, válido 5 minutos. Pedir otro invalida el anterior. Público.")
+    @SecurityRequirements
+    @PostMapping(value = "/segundo-factor/codigo-correo", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<EnvioCodigoResponse>> enviarCodigoCorreo(@Valid @RequestBody DesafioRequest request) {
+        return ResponseEntity.ok(RespuestaApi.exito("Te enviamos un código a tu correo", authService.enviarCodigoCorreo(request)));
+    }
+
+    @Operation(operationId = "verificarSegundoFactor", summary = "Iniciar sesión (paso 2: segundo factor)",
+            description = "Devuelve en datos.token un JWT para el header Authorization: Bearer <token>. Si ya hay una "
+                    + "sesión activa responde 409 SESION_ACTIVA con sus datos. Público.")
+    @SecurityRequirements
+    @PostMapping(value = "/segundo-factor", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<LoginResponse>> verificarSegundoFactor(@Valid @RequestBody SegundoFactorRequest request) {
+        return ResponseEntity.ok(RespuestaApi.exito("Inicio de sesión exitoso", authService.verificarSegundoFactor(request)));
+    }
+
+    @Operation(operationId = "reemplazarSesion", summary = "Cerrar la otra sesión y continuar aquí",
+            description = "Con un desafío verificado hace menos de 2 minutos, cierra la sesión activa y abre la nueva. Público.")
+    @SecurityRequirements
+    @PostMapping(value = "/sesion/reemplazo", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<LoginResponse>> reemplazarSesion(@Valid @RequestBody DesafioRequest request) {
+        return ResponseEntity.ok(RespuestaApi.exito("Cerramos tu otra sesión. Inicio de sesión exitoso",
+                authService.reemplazarSesion(request)));
+    }
+
+    @Operation(operationId = "cambiarContrasena", summary = "Cambiar la contraseña",
+            description = "Pide la contraseña actual. Una actual incorrecta cuenta como intento fallido de inicio de "
+                    + "sesión. Se avisa por correo del cambio.")
+    @PostMapping(value = "/contrasena/cambio", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<Void>> cambiarContrasena(
+            @Valid @RequestBody CambioContrasenaRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        usuarioService.cambiarContrasena(usuario, request);
+        return ResponseEntity.ok(RespuestaApi.exito("Contraseña actualizada", null));
     }
 }

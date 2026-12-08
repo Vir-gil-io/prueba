@@ -4,7 +4,7 @@ import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.security.JwtAuthenticationFilter;
 import com.proyecto.servicios.security.JwtService;
 import com.proyecto.servicios.security.ManejadorErroresSeguridad;
-import com.proyecto.servicios.service.UsuarioService;
+import com.proyecto.servicios.service.SesionService;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +29,7 @@ import java.util.List;
 
 /**
  * Seguridad de la API: sin sesiones (JWT en cada petición), denegar por defecto y abrir solo lo
- * indispensable: login, alta de clientes, catálogo de productos, documentación y salud.
+ * indispensable: login, alta de clientes, catálogos de productos, países y estados, documentación y salud.
  *
  * <p>Autorización en dos niveles: aquí, por rol y ruta (lo que solo hace un {@link Rol#EJECUTIVO} o un
  * {@link Rol#CLIENTE}); en los servicios, por dueño del dato (un cliente solo ve y modifica lo suyo).</p>
@@ -77,13 +77,21 @@ public class SeguridadConfig {
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .xssProtection(HeadersConfigurer.XXssConfig::disable))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/auth/login", "/clientes").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/segundo-factor", "/auth/segundo-factor/codigo-correo",
+                                "/auth/sesion/reemplazo", "/clientes").permitAll()
+                        // Antes de las rutas públicas: sincronizar consume una de las 3 llamadas diarias
+                        // que GestoPago permite a getProductList.do.
+                        .requestMatchers(HttpMethod.POST, "/productos/gestopago/sincronizar").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
+                        // Catálogos fijos (países y estados) que el formulario de registro necesita sin sesión.
+                        .requestMatchers(HttpMethod.POST, "/catalogos/**").permitAll()
                         // Administración: abrir cuentas (con saldo inicial), cambiar su estatus, crear usuarios
                         // y el módulo de personas. Un cliente no puede darse saldo ni desbloquear su cuenta.
                         .requestMatchers(HttpMethod.POST, "/cuentas").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.PATCH, "/cuentas").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers(HttpMethod.POST, "/cuentas/abonos").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers(HttpMethod.PUT, "/usuarios/agregar").hasRole(Rol.EJECUTIVO.name())
+                        .requestMatchers(HttpMethod.POST, "/usuarios/segundo-factor/reinicio").hasRole(Rol.EJECUTIVO.name())
                         .requestMatchers("/personas", "/personas/**").hasRole(Rol.EJECUTIVO.name())
                         // Los pagos se cargan a las cuentas del titular: solo un cliente paga.
                         .requestMatchers("/pagos", "/pagos/**").hasRole(Rol.CLIENTE.name())
@@ -97,8 +105,8 @@ public class SeguridadConfig {
     }
 
     @Bean
-    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtService jwtService, UsuarioService usuarioService) {
-        return new JwtAuthenticationFilter(jwtService, usuarioService);
+    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtService jwtService, SesionService sesionService) {
+        return new JwtAuthenticationFilter(jwtService, sesionService);
     }
 
     /** Evita que Spring Boot registre el filtro JWT también como filtro de servlet (se ejecutaría dos veces). */

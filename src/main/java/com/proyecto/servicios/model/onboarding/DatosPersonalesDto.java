@@ -3,6 +3,7 @@ package com.proyecto.servicios.model.onboarding;
 import com.proyecto.servicios.enums.EstadoCivil;
 import com.proyecto.servicios.enums.Sexo;
 import com.proyecto.servicios.validacion.Curp;
+import com.proyecto.servicios.validacion.DatosCoherentes;
 import com.proyecto.servicios.validacion.MayorDeEdad;
 import com.proyecto.servicios.validacion.NombreLugar;
 import com.proyecto.servicios.validacion.NombrePersona;
@@ -14,7 +15,11 @@ import jakarta.validation.constraints.Past;
 
 import java.time.LocalDate;
 
-/** Datos personales del cliente: se usa en el registro y en las respuestas. */
+/**
+ * Datos personales del cliente: se usa en el registro y en las respuestas. La CURP debe coincidir con la
+ * fecha de nacimiento y el sexo, y el RFC con la fecha ({@link DatosCoherentes}).
+ */
+@DatosCoherentes
 public record DatosPersonalesDto(
         @Schema(example = "Juan")
         @NotBlank(message = "es obligatorio") @NombrePersona String nombre,
@@ -33,7 +38,7 @@ public record DatosPersonalesDto(
         @Past(message = "no puede ser una fecha futura")
         @MayorDeEdad LocalDate fechaNacimiento,
 
-        @Schema(example = "PELJ900515HDFRPN09")
+        @Schema(example = "PELJ900515HDFRPN07")
         @NotBlank(message = "es obligatoria") @Curp String curp,
 
         @Schema(example = "PELJ900515AB1")

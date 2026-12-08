@@ -21,7 +21,7 @@ import java.time.LocalDate;
 public record ConsultaClientesRequest(
         @Schema(description = "Identificador del cliente")
         @Positive(message = "debe ser mayor a cero") Integer id,
-        @Curp String curp,
+        @Curp(verificarDigito = false) String curp,
         @Rfc String rfc,
         @CorreoElectronico String correo,
         @Schema(description = "Número de una de las cuentas del cliente")

@@ -5,8 +5,8 @@ import com.proyecto.servicios.config.PagosProperties;
 import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.entity.pagos.BitacoraGestoPago;
 import com.proyecto.servicios.entity.pagos.MovimientoCuenta;
-import com.proyecto.servicios.entity.pagos.PagoServicio;
 import com.proyecto.servicios.entity.pagos.PagoServicio.RespuestaProveedor;
+import com.proyecto.servicios.entity.pagos.PagoServicio;
 import com.proyecto.servicios.enums.OperacionGestoPago;
 import com.proyecto.servicios.enums.TipoMovimiento;
 import com.proyecto.servicios.model.gestopago.MensajeTransaccionResponse;
@@ -15,6 +15,7 @@ import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
 import com.proyecto.servicios.repositorys.pagos.BitacoraGestoPagoRepository;
 import com.proyecto.servicios.repositorys.pagos.MovimientoCuentaRepository;
 import com.proyecto.servicios.repositorys.pagos.PagoServicioRepository;
+import com.proyecto.servicios.service.correo.BandejaCorreo;
 import com.proyecto.servicios.service.exception.PagoNoEncontradoException;
 import com.proyecto.servicios.service.pagos.InterpreteRespuestaGestoPago.Dictamen;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +45,7 @@ public class ProcesadorResultadoPago {
     private final MovimientoCuentaRepository movimientoRepository;
     private final BitacoraGestoPagoRepository bitacoraRepository;
     private final InterpreteRespuestaGestoPago interprete;
+    private final BandejaCorreo bandejaCorreo;
     private final PagosProperties pagosProperties;
     private final Clock clock;
 
@@ -52,6 +54,7 @@ public class ProcesadorResultadoPago {
                                    MovimientoCuentaRepository movimientoRepository,
                                    BitacoraGestoPagoRepository bitacoraRepository,
                                    InterpreteRespuestaGestoPago interprete,
+                                   BandejaCorreo bandejaCorreo,
                                    PagosProperties pagosProperties,
                                    Clock clock) {
         this.pagoRepository = pagoRepository;
@@ -59,6 +62,7 @@ public class ProcesadorResultadoPago {
         this.movimientoRepository = movimientoRepository;
         this.bitacoraRepository = bitacoraRepository;
         this.interprete = interprete;
+        this.bandejaCorreo = bandejaCorreo;
         this.pagosProperties = pagosProperties;
         this.clock = clock;
     }
@@ -108,6 +112,7 @@ public class ProcesadorResultadoPago {
         String pin = mensaje == null ? null : textoLimpio(mensaje.getPin());
         String instrucciones = mensaje == null ? null : textoLimpio(mensaje.getLegend());
         pago.aplicar(transaccion.autorizacion(), transaccion.idTransaccionProveedor(), pin, instrucciones, respuesta, ahora);
+        bandejaCorreo.encolarComprobante(pago);
     }
 
     private void reintegrar(PagoServicio pago) {

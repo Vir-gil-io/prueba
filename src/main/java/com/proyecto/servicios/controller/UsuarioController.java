@@ -5,18 +5,20 @@ import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.onboarding.AgregarUsuarioRequest;
 import com.proyecto.servicios.model.onboarding.ConsultaUsuariosRequest;
 import com.proyecto.servicios.model.onboarding.UsuarioResponse;
+import com.proyecto.servicios.model.seguridad.ReinicioSegundoFactorRequest;
+import com.proyecto.servicios.security.UsuarioAutenticado;
+import com.proyecto.servicios.service.SegundoFactorService;
 import com.proyecto.servicios.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import io.swagger.v3.oas.annotations.Parameter;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import com.proyecto.servicios.security.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -29,9 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final SegundoFactorService segundoFactorService;
 
-    public UsuarioController(UsuarioService usuarioService) {
+    public UsuarioController(UsuarioService usuarioService, SegundoFactorService segundoFactorService) {
         this.usuarioService = usuarioService;
+        this.segundoFactorService = segundoFactorService;
     }
 
     @Operation(operationId = "consultarUsuarios", summary = "Consultar usuarios",
@@ -55,5 +59,16 @@ public class UsuarioController {
     public ResponseEntity<RespuestaApi<UsuarioResponse>> agregar(@Valid @RequestBody AgregarUsuarioRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(RespuestaApi.exito("Usuario de acceso creado", usuarioService.agregar(request)));
+    }
+
+    @Operation(operationId = "reiniciarSegundoFactor", summary = "Reiniciar el segundo factor de un cliente",
+            description = "Solo EJECUTIVO. Quita la app autenticadora y los códigos de recuperación del cliente y "
+                    + "cierra su sesión; vuelve a entrar con el código por correo.")
+    @PostMapping(value = "/segundo-factor/reinicio", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<Void>> reiniciarSegundoFactor(
+            @Valid @RequestBody ReinicioSegundoFactorRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado ejecutivo) {
+        segundoFactorService.reiniciar(request, ejecutivo);
+        return ResponseEntity.ok(RespuestaApi.exito("Segundo factor reiniciado; el cliente entrará con código por correo", null));
     }
 }

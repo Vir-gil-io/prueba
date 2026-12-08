@@ -6,15 +6,19 @@ import com.jayway.jsonpath.JsonPath;
 import com.proyecto.servicios.client.CifradorGestoPago;
 import com.proyecto.servicios.client.GestoPagoAuthClient;
 import com.proyecto.servicios.enums.Rol;
-import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.pagos.PagoServicioRequest;
 import com.proyecto.servicios.onboarding.DatosPrueba;
 import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.ConciliacionPagoService;
 import com.proyecto.servicios.service.PagoServicioService;
+import com.proyecto.servicios.service.correo.EnvioBandejaCorreo;
+import com.proyecto.servicios.service.correo.MensajeCorreo;
 import com.proyecto.servicios.service.exception.SaldoInsuficienteException;
 import com.proyecto.servicios.service.pagos.DatosPago;
+import com.proyecto.servicios.soporte.AutenticacionPrueba;
+import com.proyecto.servicios.soporte.BuzonCorreoPrueba;
+import com.proyecto.servicios.soporte.CorreoPruebaConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -63,6 +68,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(CorreoPruebaConfig.class)
 @TestPropertySource(properties = {
         "seguridad.jwt.secreto=clave-de-pruebas-de-integracion-32-bytes",
         "seguridad.bcrypt-costo=4",
@@ -73,12 +79,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "gestopago.transaccion.vector-cifrado=oKGio6SlpqeoqaqrrK2urw==",
         "spring.cloud.openfeign.client.config.gestoPagoTransaccion.read-timeout=1500",
         "pagos.conciliacion.habilitada=false",
-        "pagos.espera-confirmacion=1ms"
+        "pagos.espera-confirmacion=1ms",
+        "correo.bandeja.habilitada=false",
+        "seguridad.segundo-factor.max-envios-por-hora=1000",
+        "seguridad.segundo-factor.espera-reenvio=0s"
 })
 class PagoServicioIntegrationTest {
 
     private static final SimuladorGestoPago GESTOPAGO = iniciarSimulador();
-    private static final String CURP_B = "GOMA850220MJCMRN05";
+    private static final String CURP_B = "GOMA850220MJCMRN04";
     private static final String RFC_B = "GOMA850220XY2";
     private static final String CORREO_B = "ana.gomez@correo.com";
 
@@ -94,6 +103,10 @@ class PagoServicioIntegrationTest {
     private ConciliacionPagoService conciliacionPagoService;
     @Autowired
     private PagoServicioService pagoServicioService;
+    @Autowired
+    private BuzonCorreoPrueba buzon;
+    @Autowired
+    private EnvioBandejaCorreo envioBandejaCorreo;
 
     @MockBean
     private GestoPagoAuthClient gestoPagoAuthClient;
@@ -116,6 +129,7 @@ class PagoServicioIntegrationTest {
 
     @BeforeEach
     void preparar() throws Exception {
+        jdbcTemplate.update("DELETE FROM notificaciones_correo");
         jdbcTemplate.update("DELETE FROM bitacora_gestopago");
         jdbcTemplate.update("DELETE FROM movimientos_cuenta");
         jdbcTemplate.update("DELETE FROM pagos_servicio");
@@ -226,6 +240,18 @@ class PagoServicioIntegrationTest {
     }
 
     @Test
+    void pagoAplicadoEnviaUnComprobante() throws Exception {
+        pagar(servicio(UUID.randomUUID().toString(), "601.99")).andExpect(status().isCreated());
+
+        assertThat(comprobantes()).isEqualTo(1);
+        envioBandejaCorreo.procesar();
+        List<MensajeCorreo> recibidos = buzon.mensajesPara(DatosPrueba.CORREO).stream()
+                .filter(mensaje -> mensaje.asunto().startsWith("Comprobante de tu pago")).toList();
+        assertThat(recibidos).hasSize(1);
+        assertThat(recibidos.get(0).texto()).doesNotContain("25720381").contains("•••• 0381");
+    }
+
+    @Test
     void timeoutNoSeAsumeComoFallaYLaConciliacionConfirmaLaVenta() throws Exception {
         GESTOPAGO.responder(SimuladorGestoPago.lenta(SimuladorGestoPago.EXITO_SERVICIO.formatted("100074211"), 3000));
 
@@ -253,6 +279,7 @@ class PagoServicioIntegrationTest {
                 .isEqualTo(cifrador.descifrar(peticiones.get(0).formulario().get("signed")));
         assertThat(jdbcTemplate.queryForList("SELECT resultado FROM bitacora_gestopago ORDER BY id", String.class))
                 .containsExactly("SIN_CONFIRMAR", "RESPONDIDA");
+        assertThat(comprobantes()).as("el comprobante sale cuando la conciliación confirma la venta").isEqualTo(1);
     }
 
     @Test
@@ -380,6 +407,26 @@ class PagoServicioIntegrationTest {
                 .andExpect(jsonPath("$.tipo").value("PAGO_NO_ENCONTRADO"));
     }
 
+    @Test
+    void consultaPorClaveDeIdempotenciaEncuentraSoloElPagoPropio() throws Exception {
+        String clave = UUID.randomUUID().toString();
+        pagar(servicio(clave, "100.00")).andExpect(status().isCreated());
+        pagar(servicio(UUID.randomUUID().toString(), "50.00")).andExpect(status().isCreated());
+        String criterios = "{\"claveIdempotencia\": \"" + clave + "\"}";
+
+        consultar(criterios)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.totalElementos").value(1))
+                .andExpect(jsonPath("$.datos.contenido[0].monto").value(100.0));
+
+        registrar(DatosPrueba.registro(CURP_B, RFC_B, CORREO_B, LocalDate.of(1985, 2, 20)));
+        String tokenB = login(CORREO_B);
+        mvc.perform(post("/pagos/consulta").contentType(MediaType.APPLICATION_JSON).content(criterios)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.totalElementos").value(0));
+    }
+
     // ------------------------------------------------------------------ utilidades
 
     private void catalogo() {
@@ -414,6 +461,11 @@ class PagoServicioIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
     }
 
+    private Integer comprobantes() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notificaciones_correo WHERE tipo = 'COMPROBANTE_PAGO'", Integer.class);
+    }
+
     private BigDecimal saldo() {
         return jdbcTemplate.queryForObject("SELECT saldo FROM cuentas WHERE numero_cuenta = ?", BigDecimal.class, numeroCuenta);
     }
@@ -434,11 +486,7 @@ class PagoServicioIntegrationTest {
     }
 
     private String login(String correo) throws Exception {
-        String respuesta = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new LoginRequest(correo, DatosPrueba.PASSWORD))))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.datos.token");
+        return AutenticacionPrueba.iniciarSesion(mvc, objectMapper, buzon, correo, DatosPrueba.PASSWORD);
     }
 
     private static SimuladorGestoPago iniciarSimulador() {

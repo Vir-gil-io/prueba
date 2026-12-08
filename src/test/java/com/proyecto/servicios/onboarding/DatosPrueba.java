@@ -19,7 +19,7 @@ import java.time.LocalDate;
 /** Datos válidos reutilizables en las pruebas; cada prueba cambia solo lo que necesita. */
 public final class DatosPrueba {
 
-    public static final String CURP = "PELJ900515HDFRPN09";
+    public static final String CURP = "PELJ900515HDFRPN07";
     public static final String RFC = "PELJ900515AB1";
     public static final String CORREO = "juan.perez@correo.com";
     public static final String PASSWORD = "Segura#2024";
@@ -34,11 +34,16 @@ public final class DatosPrueba {
     public static RegistroClienteRequest registro(String curp, String rfc, String correo, LocalDate fechaNacimiento) {
         return new RegistroClienteRequest(
                 new DatosPersonalesDto("José", "Carlos", "Pérez", "López", fechaNacimiento, curp, rfc,
-                        Sexo.H, "Mexicana", EstadoCivil.SOLTERO),
+                        sexoDe(curp), "Mexicana", EstadoCivil.SOLTERO),
                 new ContactoDto(correo, "5512345678", null),
                 domicilio(),
                 new InformacionLaboralDto("Ingeniero de software", "Tecnología Mexicana S.A. de C.V.", new BigDecimal("35000.00")),
                 PASSWORD);
+    }
+
+    /** El sexo debe coincidir con la posición 11 de la CURP. */
+    private static Sexo sexoDe(String curp) {
+        return Sexo.valueOf(String.valueOf(curp.toUpperCase().charAt(10)));
     }
 
     public static DomicilioDto domicilio() {

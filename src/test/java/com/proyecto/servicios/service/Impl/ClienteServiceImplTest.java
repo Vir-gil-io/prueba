@@ -2,19 +2,19 @@ package com.proyecto.servicios.service.Impl;
 
 import com.proyecto.servicios.config.OnboardingProperties;
 import com.proyecto.servicios.entity.onboarding.Cliente;
-import com.proyecto.servicios.mapper.ClienteMapper;
-import com.proyecto.servicios.model.onboarding.ActualizacionClienteRequest;
-import com.proyecto.servicios.model.onboarding.CuentaResponse;
-import com.proyecto.servicios.model.onboarding.ClienteResponse;
-import com.proyecto.servicios.model.onboarding.ConsultaClientesRequest;
-import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
-import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.enums.EstatusCuenta;
 import com.proyecto.servicios.enums.Rol;
-import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
+import com.proyecto.servicios.enums.Sexo;
+import com.proyecto.servicios.mapper.ClienteMapper;
+import com.proyecto.servicios.model.onboarding.ActualizacionClienteRequest;
+import com.proyecto.servicios.model.onboarding.ClienteResponse;
+import com.proyecto.servicios.model.onboarding.ConsultaClientesRequest;
+import com.proyecto.servicios.model.onboarding.CuentaResponse;
+import com.proyecto.servicios.model.onboarding.RegistroClienteResponse;
+import com.proyecto.servicios.model.onboarding.UsuarioResponse;
 import com.proyecto.servicios.onboarding.DatosPrueba;
-import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.repositorys.onboarding.ClienteRepository;
+import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.CuentaService;
 import com.proyecto.servicios.service.UsuarioService;
 import com.proyecto.servicios.service.exception.ClienteInactivoException;
@@ -23,6 +23,7 @@ import com.proyecto.servicios.service.exception.ClienteYaRegistradoException;
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
 import com.proyecto.servicios.service.exception.CurpDuplicadaException;
+import com.proyecto.servicios.service.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.service.exception.RfcDuplicadoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +47,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -156,7 +157,7 @@ class ClienteServiceImplTest {
         when(clienteRepository.buscarIdPorRfc(DatosPrueba.RFC)).thenReturn(Optional.empty());
         when(clienteRepository.existsByCorreo(DatosPrueba.CORREO)).thenReturn(true);
 
-        var request = DatosPrueba.registro("pelj900515hdfrpn09", "pelj900515ab1", "  Juan.Perez@Correo.COM ",
+        var request = DatosPrueba.registro("pelj900515hdfrpn07", "pelj900515ab1", "  Juan.Perez@Correo.COM ",
                 LocalDate.of(1990, 5, 15));
 
         assertThatThrownBy(() -> service.registrar(request)).isInstanceOf(CorreoDuplicadoException.class);
@@ -306,6 +307,50 @@ class ClienteServiceImplTest {
         assertThat(cliente.getNombre()).isEqualTo("JOSE");
         assertThat(cliente.getCurp()).isEqualTo(DatosPrueba.CURP);
         verify(usuarioService).sincronizarConCliente(cliente);
+        verify(clienteRepository).saveAndFlush(cliente);
+    }
+
+    // ------------------------------------------------------------------ coherencia con la CURP guardada
+
+    @Test
+    void actualizarFechaQueNoCoincideConLaCurpGuardadaEsErrorDeValidacion() {
+        when(clienteRepository.findById(1)).thenReturn(Optional.of(DatosPrueba.cliente(1)));
+        var cambio = new ActualizacionClienteRequest(1,
+                new ActualizacionClienteRequest.DatosPersonales(null, null, null, null, LocalDate.of(1991, 1, 1),
+                        null, null, null, null, null),
+                null, null, null, null, null);
+
+        assertThatThrownBy(() -> service.actualizar(cambio, EJECUTIVO))
+                .isInstanceOf(ValidacionException.class)
+                .hasMessageContaining("CURP");
+        verify(clienteRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void actualizarSexoQueNoCoincideConLaCurpGuardadaEsErrorDeValidacion() {
+        when(clienteRepository.findById(1)).thenReturn(Optional.of(DatosPrueba.cliente(1)));
+        var cambio = new ActualizacionClienteRequest(1,
+                new ActualizacionClienteRequest.DatosPersonales(null, null, null, null, null, Sexo.M, null, null,
+                        null, null),
+                null, null, null, null, null);
+
+        assertThatThrownBy(() -> service.actualizar(cambio, EJECUTIVO))
+                .isInstanceOf(ValidacionException.class)
+                .hasMessageContaining("sexo");
+        verify(clienteRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void actualizarFechaYSexoQueCoincidenConLaCurpSeAplica() {
+        Cliente cliente = DatosPrueba.cliente(1);
+        when(clienteRepository.findById(1)).thenReturn(Optional.of(cliente));
+        var cambio = new ActualizacionClienteRequest(1,
+                new ActualizacionClienteRequest.DatosPersonales(null, null, null, null, LocalDate.of(1990, 5, 15),
+                        Sexo.H, null, null, null, null),
+                null, null, null, null, null);
+
+        service.actualizar(cambio, EJECUTIVO);
+
         verify(clienteRepository).saveAndFlush(cliente);
     }
 }

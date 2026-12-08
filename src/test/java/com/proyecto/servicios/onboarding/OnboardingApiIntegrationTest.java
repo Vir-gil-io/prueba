@@ -1,28 +1,21 @@
 package com.proyecto.servicios.onboarding;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
-import com.proyecto.servicios.client.GestoPagoAuthClient;
 import com.proyecto.servicios.model.RespuestaApi;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.RegistroClienteRequest;
 import com.proyecto.servicios.service.InicializadorEjecutivo;
-import org.junit.jupiter.api.BeforeEach;
+import com.proyecto.servicios.soporte.AutenticacionPrueba;
+import com.proyecto.servicios.soporte.PruebaIntegracion;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.core.ResolvableType;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -51,58 +45,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Prueba de punta a punta sobre la aplicación completa: H2 con las migraciones Flyway reales,
  * Spring Security con JWT, validaciones y manejo global de errores. GestoPago se simula para no hacer
- * llamadas externas al arrancar.
+ * llamadas externas al arrancar (ver {@link PruebaIntegracion}).
  */
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(properties = {
-        "seguridad.jwt.secreto=clave-de-pruebas-de-integracion-32-bytes",
-        "seguridad.bcrypt-costo=4",
-        "seguridad.login.max-intentos=3",
-        "onboarding.saldo-inicial=0.00",
-        "seguridad.cors.origenes-permitidos=https://front.ejemplo.test",
-        "seguridad.ejecutivo-inicial.correo=Ejecutivo@Banco.test",
-        "seguridad.ejecutivo-inicial.password=Ejecutivo#2026"
-})
-class OnboardingApiIntegrationTest {
+class OnboardingApiIntegrationTest extends PruebaIntegracion {
 
-    private static final String CURP_A = "PELJ900515HDFRPN09";
+    private static final String CURP_A = "PELJ900515HDFRPN07";
     private static final String RFC_A = "PELJ900515AB1";
     private static final String CORREO_A = "juan.perez@correo.com";
-    private static final String CURP_B = "GOMA850220MJCMRN05";
+    private static final String CURP_B = "GOMA850220MJCMRN04";
     private static final String RFC_B = "GOMA850220XY2";
-    private static final String CORREO_EJECUTIVO = "ejecutivo@banco.test";
-    private static final String PASSWORD_EJECUTIVO = "Ejecutivo#2026";
 
-    @Autowired
-    private MockMvc mvc;
-    @Autowired
-    private ObjectMapper objectMapper;
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMapping;
 
     @Autowired
     private InicializadorEjecutivo inicializadorEjecutivo;
-
-    @MockBean
-    private GestoPagoAuthClient gestoPagoAuthClient;
-
-    @BeforeEach
-    void limpiarBase() {
-        jdbcTemplate.update("DELETE FROM bitacora_gestopago");
-        jdbcTemplate.update("DELETE FROM movimientos_cuenta");
-        jdbcTemplate.update("DELETE FROM pagos_servicio");
-        jdbcTemplate.update("DELETE FROM usuarios WHERE cliente_id IS NOT NULL");
-        jdbcTemplate.update("DELETE FROM cuentas");
-        jdbcTemplate.update("DELETE FROM domicilios");
-        jdbcTemplate.update("DELETE FROM clientes");
-        jdbcTemplate.update("DELETE FROM personas");
-        // Otra clase de prueba comparte la base H2 y puede haber borrado al ejecutivo que se creó al arrancar.
-        inicializadorEjecutivo.crearSiFalta();
-    }
 
     @Test
     void registroCreaClienteCuentaActivaYUsuarioSinExponerLaContrasena() throws Exception {
@@ -223,9 +181,10 @@ class OnboardingApiIntegrationTest {
 
         mvc.perform(json(post("/clientes"), DatosPrueba.registro()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("CLIENTE_YA_REGISTRADO"));
-        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_A, RFC_B, "otro@correo.com", LocalDate.of(1990, 5, 15))))
+        // CURP y RFC alternos con la misma fecha de nacimiento, para que solo choque el dato repetido.
+        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_A, "PELJ900515XY9", "otro@correo.com", LocalDate.of(1990, 5, 15))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("CURP_DUPLICADA"));
-        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_B, RFC_A, "otro@correo.com", LocalDate.of(1990, 5, 15))))
+        mvc.perform(json(post("/clientes"), DatosPrueba.registro("PELJ900515HJCRPN03", RFC_A, "otro@correo.com", LocalDate.of(1990, 5, 15))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("RFC_DUPLICADO"));
         mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_B, RFC_B, "JUAN.PEREZ@correo.com", LocalDate.of(1985, 2, 20))))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.tipo").value("CORREO_DUPLICADO"));
@@ -261,6 +220,16 @@ class OnboardingApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.tipo").value("CONTRASENA_INVALIDA"))
                 .andExpect(jsonPath("$.errores[*].mensaje").value(hasItem("Debe contener al menos un número")));
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM clientes", Integer.class)).isZero();
+    }
+
+    /** La coherencia de CURP y RFC se reporta en su campo, como cualquier otra validación del registro. */
+    @Test
+    void registroConCurpQueNoCoincideConFechaYSexoSeRechazaEnElCampoCurp() throws Exception {
+        mvc.perform(json(post("/clientes"), DatosPrueba.registro(CURP_B, RFC_A, CORREO_A, LocalDate.of(1990, 5, 15))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores[*].campo").value(hasItem("datosPersonales.curp")))
+                .andExpect(jsonPath("$.errores[*].mensaje").value(hasItem("no coincide con la fecha de nacimiento")));
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM clientes", Integer.class)).isZero();
     }
 
@@ -408,11 +377,10 @@ class OnboardingApiIntegrationTest {
                 .isEqualTo("ACTIVA");
 
         // El ejecutivo ve y administra a todos, pero no paga.
-        String respuestaLogin = mvc.perform(json(post("/auth/login"), new LoginRequest(CORREO_EJECUTIVO, PASSWORD_EJECUTIVO)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.datos.usuario.rol").value("EJECUTIVO"))
-                .andExpect(jsonPath("$.datos.usuario.clienteId").doesNotExist())
-                .andReturn().getResponse().getContentAsString();
+        String respuestaLogin = AutenticacionPrueba.respuestaInicioSesion(mvc, objectMapper, buzon,
+                new LoginRequest(CORREO_EJECUTIVO, PASSWORD_EJECUTIVO));
+        assertThat((String) JsonPath.read(respuestaLogin, "$.datos.usuario.rol")).isEqualTo("EJECUTIVO");
+        assertThat(JsonPath.<Object>read(respuestaLogin, "$.datos.usuario")).asString().doesNotContain("clienteId");
         String tokenEjecutivo = JsonPath.read(respuestaLogin, "$.datos.token");
         mvc.perform(conToken(cuerpo(post("/clientes/consulta"), "{}"), tokenEjecutivo))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.datos.totalElementos").value(2));
@@ -434,6 +402,43 @@ class OnboardingApiIntegrationTest {
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.tipo").value("CREDENCIALES_INVALIDAS"));
         mvc.perform(json(post("/auth/login"), new LoginRequest("nadie@correo.com", "Otra#2024")))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.mensaje").value("Correo o contraseña incorrectos"));
+    }
+
+    @Test
+    void catalogosDePaisesYEstadosSonPublicos() throws Exception {
+        mvc.perform(post("/catalogos/paises/consulta"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value(0))
+                .andExpect(jsonPath("$.datos[0].codigo").value("MX"))
+                .andExpect(jsonPath("$.datos[0].nombre").value("México"));
+        mvc.perform(post("/catalogos/estados/consulta"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datos.length()").value(32))
+                .andExpect(jsonPath("$.datos[8].codigoCurp").value("DF"));
+    }
+
+    @Test
+    void consultaDeCodigoPostalEsPublicaYDistingueNoEncontradoDeNoDisponible() throws Exception {
+        mvc.perform(cuerpo(post("/catalogos/codigos-postales/consulta"), "{\"codigoPostal\": \"99999\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.tipo").value("CODIGO_POSTAL_NO_ENCONTRADO"));
+        mvc.perform(cuerpo(post("/catalogos/codigos-postales/consulta"), "{\"codigoPostal\": \"123\"}"))
+                .andExpect(status().isBadRequest());
+
+        when(codigoPostalRepository.findById("99001")).thenThrow(new DataAccessResourceFailureException("sin conexión"));
+        mvc.perform(cuerpo(post("/catalogos/codigos-postales/consulta"), "{\"codigoPostal\": \"99001\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.tipo").value("CATALOGO_NO_DISPONIBLE"))
+                .andExpect(jsonPath("$.mensaje").value("No pudimos consultar los códigos postales; intenta más tarde"));
+    }
+
+    @Test
+    void sincronizarCatalogoRequiereEjecutivo() throws Exception {
+        mvc.perform(post("/productos/gestopago/sincronizar")).andExpect(status().isUnauthorized());
+
+        registrar(DatosPrueba.registro());
+        String token = login(CORREO_A, DatosPrueba.PASSWORD);
+        mvc.perform(conToken(post("/productos/gestopago/sincronizar"), token)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -499,7 +504,7 @@ class OnboardingApiIntegrationTest {
                 incumplimientos.add(nombre + " no responde ResponseEntity<RespuestaApi<...>>");
             }
         }
-        assertThat(revisados).as("endpoints propios revisados").hasSize(18)
+        assertThat(revisados).as("endpoints propios revisados").hasSize(37)
                 .contains("ClienteController.consultar", "PersonaController.eliminar", "ProductoController.consultarProductos",
                         "PagoServicioController.pagar", "PagoServicioController.consultar", "PagoServicioController.verificar");
         assertThat(incumplimientos).isEmpty();
@@ -531,23 +536,10 @@ class OnboardingApiIntegrationTest {
     }
 
     private String login(String correo, String password) throws Exception {
-        String respuesta = mvc.perform(json(post("/auth/login"), new LoginRequest(correo, password)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.codigo").value(0))
-                .andExpect(jsonPath("$.datos.tipo").value("Bearer"))
-                .andReturn().getResponse().getContentAsString();
+        String respuesta = AutenticacionPrueba.respuestaInicioSesion(mvc, objectMapper, buzon,
+                new LoginRequest(correo, password));
+        assertThat((Integer) JsonPath.read(respuesta, "$.codigo")).isZero();
+        assertThat((String) JsonPath.read(respuesta, "$.datos.tipo")).isEqualTo("Bearer");
         return JsonPath.read(respuesta, "$.datos.token");
-    }
-
-    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder peticion, Object contenido) throws Exception {
-        return cuerpo(peticion, objectMapper.writeValueAsString(contenido));
-    }
-
-    private static MockHttpServletRequestBuilder cuerpo(MockHttpServletRequestBuilder peticion, String json) {
-        return peticion.contentType(MediaType.APPLICATION_JSON).content(json);
-    }
-
-    private static MockHttpServletRequestBuilder conToken(MockHttpServletRequestBuilder peticion, String token) {
-        return peticion.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
     }
 }

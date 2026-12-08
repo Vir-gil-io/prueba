@@ -2,6 +2,7 @@ package com.proyecto.servicios.service.pagos;
 
 import com.proyecto.servicios.config.PagosProperties;
 import com.proyecto.servicios.entity.gestopago.CatalogoProducto;
+import com.proyecto.servicios.enums.DatoPago;
 import com.proyecto.servicios.model.pagos.PagoServicioRequest;
 import com.proyecto.servicios.repositorys.catalogo.CatalogoProductoRepository;
 import com.proyecto.servicios.service.exception.CatalogoCacheException;
@@ -17,7 +18,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Valida una solicitud de pago contra el catálogo local de productos (MongoDB) antes de tocar el
@@ -42,7 +42,6 @@ public class ValidadorPagoServicio {
     static final int TIPO_FRONT_SERVICIO = 2;
     static final String TELEFONO_FIJO_SERVICIO = "1111111111";
     static final String TELEFONO_FIJO_CANJEABLE = "#1111111111";
-    private static final Set<Integer> TIPOS_SERVICIO_CANJEABLES = Set.of(10, 11);
 
     private final CatalogoProductoRepository catalogoProductoRepository;
     private final PagosProperties pagosProperties;
@@ -93,7 +92,7 @@ public class ValidadorPagoServicio {
             throw new MontoInvalidoException("El monto debe ser igual al precio del producto en el catálogo: " + precio);
         }
 
-        boolean canjeable = TIPOS_SERVICIO_CANJEABLES.contains(producto.getIdCatTipoServicio());
+        boolean canjeable = DatoPago.canjeable(producto.getIdCatTipoServicio());
         List<String> errores = new ArrayList<>();
         if (solicitud.referencia() != null) {
             errores.add("referencia: no aplica a recargas ni productos canjeables");
