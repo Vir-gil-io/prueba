@@ -78,7 +78,8 @@ public class SeguridadConfig {
                         .xssProtection(HeadersConfigurer.XXssConfig::disable))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/segundo-factor", "/auth/segundo-factor/codigo-correo",
-                                "/auth/sesion/reemplazo", "/clientes").permitAll()
+                                "/auth/sesion/reemplazo", "/auth/contrasena/recuperacion",
+                                "/auth/contrasena/restablecimiento", "/clientes").permitAll()
                         // Antes de las rutas públicas: sincronizar consume una de las 3 llamadas diarias
                         // que GestoPago permite a getProductList.do.
                         .requestMatchers(HttpMethod.POST, "/productos/gestopago/sincronizar").hasRole(Rol.EJECUTIVO.name())

@@ -7,9 +7,13 @@ import com.proyecto.servicios.model.seguridad.CambioContrasenaRequest;
 import com.proyecto.servicios.model.seguridad.DesafioRequest;
 import com.proyecto.servicios.model.seguridad.DesafioResponse;
 import com.proyecto.servicios.model.seguridad.EnvioCodigoResponse;
+import com.proyecto.servicios.model.seguridad.RecuperacionSolicitadaResponse;
+import com.proyecto.servicios.model.seguridad.RestablecimientoContrasenaRequest;
 import com.proyecto.servicios.model.seguridad.SegundoFactorRequest;
+import com.proyecto.servicios.model.seguridad.SolicitudRecuperacionRequest;
 import com.proyecto.servicios.security.UsuarioAutenticado;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.RecuperacionContrasenaService;
 import com.proyecto.servicios.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,10 +35,13 @@ public class AuthController {
 
     private final AuthService authService;
     private final UsuarioService usuarioService;
+    private final RecuperacionContrasenaService recuperacionContrasenaService;
 
-    public AuthController(AuthService authService, UsuarioService usuarioService) {
+    public AuthController(AuthService authService, UsuarioService usuarioService,
+                          RecuperacionContrasenaService recuperacionContrasenaService) {
         this.authService = authService;
         this.usuarioService = usuarioService;
+        this.recuperacionContrasenaService = recuperacionContrasenaService;
     }
 
     @Operation(operationId = "iniciarSesion", summary = "Iniciar sesión (paso 1: contraseña)",
@@ -80,5 +87,31 @@ public class AuthController {
             @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
         usuarioService.cambiarContrasena(usuario, request);
         return ResponseEntity.ok(RespuestaApi.exito("Contraseña actualizada", null));
+    }
+
+    @Operation(operationId = "solicitarRestablecimientoContrasena", summary = "Olvidé mi contraseña (paso 1: pedir el código)",
+            description = "Envía al correo un código de 6 dígitos, válido 10 minutos y de un solo uso. Pedir otro "
+                    + "invalida el anterior. La respuesta es la misma aunque el correo no esté registrado o esté "
+                    + "inactivo, y dentro de la espera entre envíos no se manda otro correo. Público.")
+    @SecurityRequirements
+    @PostMapping(value = "/contrasena/recuperacion", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<RecuperacionSolicitadaResponse>> solicitarRestablecimientoContrasena(
+            @Valid @RequestBody SolicitudRecuperacionRequest request) {
+        return ResponseEntity.ok(RespuestaApi.exito(
+                "Si el correo está registrado, te enviamos un código para restablecer tu contraseña",
+                recuperacionContrasenaService.solicitar(request)));
+    }
+
+    @Operation(operationId = "restablecerContrasena", summary = "Olvidé mi contraseña (paso 2: contraseña nueva)",
+            description = "Con el código del correo fija la contraseña nueva, cierra la sesión abierta y avisa por "
+                    + "correo. Un código incorrecto responde 422 CODIGO_INCORRECTO con los intentos que quedan; "
+                    + "vencido, usado o sin intentos, 422 CODIGO_NO_VIGENTE. Después se entra con el segundo "
+                    + "factor de siempre. Público.")
+    @SecurityRequirements
+    @PostMapping(value = "/contrasena/restablecimiento", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RespuestaApi<Void>> restablecerContrasena(
+            @Valid @RequestBody RestablecimientoContrasenaRequest request) {
+        recuperacionContrasenaService.restablecer(request);
+        return ResponseEntity.ok(RespuestaApi.exito("Listo, ya puedes entrar con tu nueva contraseña", null));
     }
 }

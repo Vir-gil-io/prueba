@@ -60,6 +60,15 @@ public class PlantillasCorreo {
         return armar(destinatario, "Tu código de verificación: " + codigo, "codigo-verificacion", datos);
     }
 
+    /** Correo con el código para restablecer la contraseña olvidada; el asunto no lleva el código. */
+    public MensajeCorreo codigoRestablecimiento(String destinatario, String codigo, Duration vigencia) {
+        Map<String, Object> datos = datosBase(destinatario);
+        datos.put("codigo", codigo);
+        datos.put("vigencia", minutos(vigencia));
+        return armar(destinatario, "Restablece tu contraseña de " + propiedades.nombreRemitente(),
+                "codigo-restablecimiento", datos);
+    }
+
     /**
      * Aviso de un inicio de sesión: cuándo (en la zona horaria de la operación), desde dónde y con qué
      * segundo factor; si cerró otra sesión, también lo dice. Nunca lleva códigos ni el {@code sid}.
@@ -134,6 +143,7 @@ public class PlantillasCorreo {
     private static String resumen(EventoSeguridad evento) {
         return switch (evento) {
             case CONTRASENA_CAMBIADA -> "se cambió tu contraseña";
+            case CONTRASENA_RESTABLECIDA -> "se restableció tu contraseña";
             case TOTP_ACTIVADO -> "se activó la app autenticadora";
             case TOTP_DESACTIVADO -> "se desactivó la app autenticadora";
             case CODIGOS_REGENERADOS -> "se generaron códigos de recuperación nuevos";
@@ -145,6 +155,9 @@ public class PlantillasCorreo {
     private static String descripcion(EventoSeguridad evento) {
         return switch (evento) {
             case CONTRASENA_CAMBIADA -> "Se cambió la contraseña de tu cuenta.";
+            case CONTRASENA_RESTABLECIDA -> "Se restableció la contraseña de tu cuenta con un código enviado a "
+                    + "este correo y se cerró tu sesión abierta. Si no fuiste tú, pide otro código y "
+                    + "cambia tu contraseña de inmediato.";
             case TOTP_ACTIVADO -> "Se activó la app autenticadora como segundo factor de tu cuenta.";
             case TOTP_DESACTIVADO -> "Se desactivó la app autenticadora y se borraron tus códigos de recuperación. "
                     + "Desde ahora entrarás con el código que te enviamos por correo.";
