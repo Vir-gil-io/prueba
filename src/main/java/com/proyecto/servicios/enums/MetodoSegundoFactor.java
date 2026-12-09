@@ -7,5 +7,11 @@ public enum MetodoSegundoFactor {
     /** Código de una app autenticadora (TOTP). */
     TOTP,
     /** Código de recuperación de un solo uso. */
-    RECUPERACION
+    RECUPERACION,
+    /**
+     * Llave del dispositivo donde el cliente ya verificó hoy con uno de los otros métodos y pidió no
+     * volver a escribir un código hasta la medianoche. No aparece en los métodos del desafío: el
+     * dispositivo la prueba por su cuenta.
+     */
+    DISPOSITIVO
 }

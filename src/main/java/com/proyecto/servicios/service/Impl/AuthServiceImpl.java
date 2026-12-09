@@ -162,6 +162,7 @@ public class AuthServiceImpl implements AuthService {
             case RECUPERACION -> segundoFactorService.tieneCodigosRecuperacion(usuario.getId())
                     ? segundoFactorService.usarCodigoRecuperacion(usuario.getId(), request.codigo())
                     : noDisponible(request.metodo());
+            case DISPOSITIVO -> noDisponible(request.metodo());
         };
         if (!correcto) {
             int restantes = desafio.registrarFallo(propiedades.maxIntentos());
