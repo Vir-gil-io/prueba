@@ -8,10 +8,12 @@ import com.proyecto.servicios.entity.seguridad.Sesion;
 import com.proyecto.servicios.enums.EstatusDesafio;
 import com.proyecto.servicios.enums.MetodoSegundoFactor;
 import com.proyecto.servicios.enums.Plataforma;
+import com.proyecto.servicios.enums.Rol;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.onboarding.LoginResponse;
 import com.proyecto.servicios.model.seguridad.DesafioRequest;
 import com.proyecto.servicios.model.seguridad.DesafioResponse;
+import com.proyecto.servicios.model.seguridad.DispositivoRecordadoResponse;
 import com.proyecto.servicios.model.seguridad.SegundoFactorRequest;
 import com.proyecto.servicios.model.seguridad.SesionResponse;
 import com.proyecto.servicios.onboarding.DatosPrueba;
@@ -28,10 +30,13 @@ import com.proyecto.servicios.service.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.service.exception.DesafioBloqueadoException;
 import com.proyecto.servicios.service.exception.DesafioInvalidoException;
+import com.proyecto.servicios.service.exception.DispositivoNoRecordadoException;
 import com.proyecto.servicios.service.exception.MetodoNoDisponibleException;
 import com.proyecto.servicios.service.exception.SesionActivaException;
 import com.proyecto.servicios.service.exception.UsuarioInactivoException;
 import com.proyecto.servicios.service.seguridad.CodigoCorreoService;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService.LlaveEmitida;
 import com.proyecto.servicios.soporte.RelojMutable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,6 +93,8 @@ class AuthServiceImplTest {
     @Mock
     private SegundoFactorService segundoFactorService;
     @Mock
+    private DispositivoRecordadoService dispositivos;
+    @Mock
     private BandejaCorreo bandejaCorreo;
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -99,7 +106,7 @@ class AuthServiceImplTest {
     void setUp() {
         service = new AuthServiceImpl(usuarioRepository, passwordEncoder, sesionService,
                 new ControlIntentosLogin(seguridad, reloj), desafios, codigoCorreoService, segundoFactorService,
-                bandejaCorreo, segundoFactor, transactionManager, reloj);
+                dispositivos, bandejaCorreo, segundoFactor, transactionManager, reloj);
         usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), passwordEncoder.encode(DatosPrueba.PASSWORD));
         lenient().when(usuarioRepository.findByCorreo(DatosPrueba.CORREO)).thenReturn(Optional.of(usuario));
         lenient().when(desafios.save(any())).then(returnsFirstArg());
@@ -421,6 +428,182 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> service.reemplazarSesion(new DesafioRequest(desafio.getId())))
                 .isInstanceOf(DesafioInvalidoException.class);
+    }
+
+    // ------------------------------------------------------------------ dispositivo recordado
+
+    /** Medianoche siguiente en la Ciudad de México: el reloj marca las 10:00 del 4 de diciembre allá. */
+    private static final OffsetDateTime MEDIANOCHE = OffsetDateTime.parse("2026-12-05T00:00:00-06:00");
+
+    @Test
+    void conCorreoYRecordarElClienteRecibeUnaLlave() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(codigoCorreoService.verificar(desafio, CODIGO)).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        iniciaSesionCon(desafio);
+        when(dispositivos.emitir(usuario, Plataforma.WEB, "Chrome en Windows"))
+                .thenReturn(new LlaveEmitida("llave-emitida", MEDIANOCHE));
+
+        LoginResponse respuesta = service.verificarSegundoFactor(recordando(desafio, MetodoSegundoFactor.CORREO, CODIGO));
+
+        assertThat(respuesta.token()).isEqualTo("jwt");
+        assertThat(respuesta.dispositivo().llave()).isEqualTo("llave-emitida");
+        assertThat(respuesta.dispositivo().venceEn()).isEqualTo(14 * 3600);
+        verify(bandejaCorreo).encolarAvisoAcceso(any(Sesion.class), eq(MetodoSegundoFactor.CORREO));
+    }
+
+    @Test
+    void conTotpYRecordarTambienSeEmiteLlave() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(segundoFactorService.totpActivo(20)).thenReturn(true);
+        when(segundoFactorService.verificarTotp(20, CODIGO)).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        iniciaSesionCon(desafio);
+        when(dispositivos.emitir(usuario, Plataforma.WEB, "Chrome en Windows"))
+                .thenReturn(new LlaveEmitida("llave-emitida", MEDIANOCHE));
+
+        LoginResponse respuesta = service.verificarSegundoFactor(recordando(desafio, MetodoSegundoFactor.TOTP, CODIGO));
+
+        assertThat(respuesta.dispositivo()).isNotNull();
+    }
+
+    @Test
+    void sinRecordarNoSeEmiteLlave() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(codigoCorreoService.verificar(desafio, CODIGO)).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        iniciaSesionCon(desafio);
+
+        LoginResponse respuesta = service.verificarSegundoFactor(correo(desafio, CODIGO));
+
+        assertThat(respuesta.dispositivo()).isNull();
+        verifyNoInteractions(dispositivos);
+    }
+
+    @Test
+    void elEjecutivoNoRecibeLlaveAunqueLaPida() {
+        usuario.setRol(Rol.EJECUTIVO);
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(codigoCorreoService.verificar(desafio, CODIGO)).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        iniciaSesionCon(desafio);
+
+        LoginResponse respuesta = service.verificarSegundoFactor(recordando(desafio, MetodoSegundoFactor.CORREO, CODIGO));
+
+        assertThat(respuesta.dispositivo()).isNull();
+        verify(dispositivos, never()).emitir(any(), any(), any());
+    }
+
+    @Test
+    void conLlaveReconocidaEntraSinAvisoNiLlaveNueva() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(dispositivos.reconoce(usuario, Plataforma.WEB, "llave-guardada")).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.empty());
+        LoginResponse emitido = iniciaSesionCon(desafio);
+
+        LoginResponse respuesta = service.verificarSegundoFactor(
+                recordando(desafio, MetodoSegundoFactor.DISPOSITIVO, "llave-guardada"));
+
+        assertThat(respuesta).isSameAs(emitido);
+        assertThat(desafio.getEstatus()).isEqualTo(EstatusDesafio.CONSUMIDO);
+        assertThat(desafio.getMetodoVerificado()).isEqualTo(MetodoSegundoFactor.DISPOSITIVO);
+        verifyNoInteractions(bandejaCorreo);
+        verify(dispositivos, never()).emitir(any(), any(), any());
+    }
+
+    @Test
+    void conLlaveNoReconocidaResponde422SinGastarIntentos() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(dispositivos.reconoce(usuario, Plataforma.WEB, "llave-vieja")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.verificarSegundoFactor(dispositivo(desafio, "llave-vieja")))
+                .isInstanceOfSatisfying(DispositivoNoRecordadoException.class, e -> {
+                    assertThat(e.getTipo()).isEqualTo("DISPOSITIVO_NO_RECORDADO");
+                    assertThat(e.getMessage())
+                            .isEqualTo("Este dispositivo ya no está recordado. Confirma tu identidad con un código.");
+                });
+        assertThat(desafio.getIntentosFallidos()).isZero();
+        assertThat(desafio.getEstatus()).isEqualTo(EstatusDesafio.PENDIENTE);
+        verify(sesionService, never()).iniciar(any(), any(), any());
+    }
+
+    @Test
+    void elEjecutivoConLlaveRecibe422() {
+        usuario.setRol(Rol.EJECUTIVO);
+        DesafioAutenticacion desafio = desafioPendiente();
+
+        assertThatThrownBy(() -> service.verificarSegundoFactor(dispositivo(desafio, "llave-guardada")))
+                .isInstanceOf(DispositivoNoRecordadoException.class);
+        verify(dispositivos, never()).reconoce(any(), any(), any());
+        assertThat(desafio.getEstatus()).isEqualTo(EstatusDesafio.PENDIENTE);
+    }
+
+    @Test
+    void conLlaveYOtraSesionActivaPideReemplazo() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(dispositivos.reconoce(usuario, Plataforma.WEB, "llave-guardada")).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.of(activaEnMovil()));
+
+        assertThatThrownBy(() -> service.verificarSegundoFactor(dispositivo(desafio, "llave-guardada")))
+                .isInstanceOf(SesionActivaException.class);
+        assertThat(desafio.getEstatus()).isEqualTo(EstatusDesafio.VERIFICADO);
+        assertThat(desafio.getMetodoVerificado()).isEqualTo(MetodoSegundoFactor.DISPOSITIVO);
+    }
+
+    @Test
+    void alReemplazarTrasVerificarConCorreoYRecordarSeEmiteLlave() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(codigoCorreoService.verificar(desafio, CODIGO)).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.of(activaEnMovil()));
+        assertThatThrownBy(() -> service.verificarSegundoFactor(recordando(desafio, MetodoSegundoFactor.CORREO, CODIGO)))
+                .isInstanceOf(SesionActivaException.class);
+        iniciaSesionCon(desafio);
+        when(dispositivos.emitir(usuario, Plataforma.WEB, "Chrome en Windows"))
+                .thenReturn(new LlaveEmitida("llave-emitida", MEDIANOCHE));
+
+        LoginResponse respuesta = service.reemplazarSesion(new DesafioRequest(desafio.getId()));
+
+        assertThat(respuesta.dispositivo().llave()).isEqualTo("llave-emitida");
+    }
+
+    @Test
+    void alReemplazarTrasEntrarConLlaveNoHayAvisoNiLlaveNueva() {
+        DesafioAutenticacion desafio = desafioPendiente();
+        when(dispositivos.reconoce(usuario, Plataforma.WEB, "llave-guardada")).thenReturn(true);
+        when(sesionService.activaDe(20)).thenReturn(Optional.of(activaEnMovil()));
+        assertThatThrownBy(() -> service.verificarSegundoFactor(
+                recordando(desafio, MetodoSegundoFactor.DISPOSITIVO, "llave-guardada")))
+                .isInstanceOf(SesionActivaException.class);
+        iniciaSesionCon(desafio);
+
+        LoginResponse respuesta = service.reemplazarSesion(new DesafioRequest(desafio.getId()));
+
+        assertThat(respuesta.dispositivo()).isNull();
+        verify(dispositivos, never()).emitir(any(), any(), any());
+        verifyNoInteractions(bandejaCorreo);
+    }
+
+    @Test
+    void elToStringDeLaRespuestaNoMuestraLaLlaveNiElToken() {
+        DispositivoRecordadoResponse dispositivo = new DispositivoRecordadoResponse("llave-secreta", 60);
+        LoginResponse respuesta = new LoginResponse("jwt-secreto", "Bearer", 900, null, null).conDispositivo(dispositivo);
+
+        assertThat(respuesta.toString()).doesNotContain("llave-secreta").doesNotContain("jwt-secreto");
+        assertThat(dispositivo.toString()).doesNotContain("llave-secreta");
+    }
+
+    private SesionResponse activaEnMovil() {
+        return new SesionResponse(Plataforma.MOVIL, "Pixel 8", OffsetDateTime.now(reloj),
+                OffsetDateTime.now(reloj), OffsetDateTime.now(reloj).plusHours(8));
+    }
+
+    private static SegundoFactorRequest recordando(DesafioAutenticacion desafio, MetodoSegundoFactor metodo,
+                                                   String codigo) {
+        return new SegundoFactorRequest(desafio.getId(), metodo, codigo, true);
+    }
+
+    private static SegundoFactorRequest dispositivo(DesafioAutenticacion desafio, String llave) {
+        return new SegundoFactorRequest(desafio.getId(), MetodoSegundoFactor.DISPOSITIVO, llave);
     }
 
     private static CodigoCorreoService.EnvioPreparado envioPreparado(DesafioAutenticacion desafio) {

@@ -62,7 +62,10 @@ public class AuthController {
 
     @Operation(operationId = "verificarSegundoFactor", summary = "Iniciar sesión (paso 2: segundo factor)",
             description = "Devuelve en datos.token un JWT para el header Authorization: Bearer <token>. Si ya hay una "
-                    + "sesión activa responde 409 SESION_ACTIVA con sus datos. Público.")
+                    + "sesión activa responde 409 SESION_ACTIVA con sus datos. Con recordarDispositivo=true y un "
+                    + "código correcto, un cliente recibe en datos.dispositivo una llave que vence a la medianoche; "
+                    + "con metodo=DISPOSITIVO y esa llave como código entra sin otro código ni aviso por correo. Una "
+                    + "llave que ya no sirve responde 422 DISPOSITIVO_NO_RECORDADO y no cuenta como intento. Público.")
     @SecurityRequirements
     @PostMapping(value = "/segundo-factor", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RespuestaApi<LoginResponse>> verificarSegundoFactor(@Valid @RequestBody SegundoFactorRequest request) {
@@ -70,7 +73,8 @@ public class AuthController {
     }
 
     @Operation(operationId = "reemplazarSesion", summary = "Cerrar la otra sesión y continuar aquí",
-            description = "Con un desafío verificado hace menos de 2 minutos, cierra la sesión activa y abre la nueva. Público.")
+            description = "Con un desafío verificado hace menos de 2 minutos, cierra la sesión activa y abre la nueva. "
+                    + "Si al verificar se pidió recordar el dispositivo, datos.dispositivo trae la llave. Público.")
     @SecurityRequirements
     @PostMapping(value = "/sesion/reemplazo", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RespuestaApi<LoginResponse>> reemplazarSesion(@Valid @RequestBody DesafioRequest request) {

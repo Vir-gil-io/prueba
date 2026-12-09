@@ -79,6 +79,10 @@ public class DesafioAutenticacion implements Persistable<String> {
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private OffsetDateTime fechaCreacion;
 
+    /** El cliente pidió que este dispositivo no vuelva a pedir código hasta la medianoche. */
+    @Column(name = "recordar_dispositivo", nullable = false)
+    private boolean recordarDispositivo;
+
     /** El id se asigna aquí, así que Spring Data no puede saber por el id si la fila ya existe. */
     @Transient
     private boolean nuevo;
@@ -126,6 +130,11 @@ public class DesafioAutenticacion implements Persistable<String> {
     public boolean confirmacionVigente(Instant ahora, Duration ventana) {
         return estatus == EstatusDesafio.VERIFICADO && verificadoEn != null
                 && ahora.isBefore(verificadoEn.toInstant().plus(ventana));
+    }
+
+    /** Al abrir la sesión se emitirá una llave para el dispositivo. */
+    public void recordarDispositivo() {
+        recordarDispositivo = true;
     }
 
     public void consumir() {
