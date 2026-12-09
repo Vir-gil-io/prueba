@@ -24,6 +24,7 @@ import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
 import com.proyecto.servicios.service.exception.UsuarioNoEncontradoException;
 import com.proyecto.servicios.service.exception.UsuarioYaRegistradoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +51,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final SesionService sesionService;
     private final ControlIntentosLogin controlIntentosLogin;
     private final BandejaCorreo bandejaCorreo;
+    private final DispositivoRecordadoService dispositivoRecordadoService;
 
     public UsuarioServiceImpl(UsuarioRepository usuarioRepository,
                               ClienteRepository clienteRepository,
@@ -58,7 +60,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                               PoliticaContrasena politicaContrasena,
                               SesionService sesionService,
                               ControlIntentosLogin controlIntentosLogin,
-                              BandejaCorreo bandejaCorreo) {
+                              BandejaCorreo bandejaCorreo,
+                              DispositivoRecordadoService dispositivoRecordadoService) {
         this.usuarioRepository = usuarioRepository;
         this.clienteRepository = clienteRepository;
         this.usuarioMapper = usuarioMapper;
@@ -67,6 +70,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         this.sesionService = sesionService;
         this.controlIntentosLogin = controlIntentosLogin;
         this.bandejaCorreo = bandejaCorreo;
+        this.dispositivoRecordadoService = dispositivoRecordadoService;
     }
 
     @Override
@@ -90,6 +94,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
         usuario.setPassword(passwordEncoder.encode(request.nueva()));
         controlIntentosLogin.reiniciar(correo);
+        dispositivoRecordadoService.olvidarTodos(usuario.getId());
         bandejaCorreo.encolarAvisoSeguridad(usuario, EventoSeguridad.CONTRASENA_CAMBIADA);
         log.info("Usuario id={} cambió su contraseña", usuario.getId());
     }
@@ -160,6 +165,7 @@ public class UsuarioServiceImpl implements UsuarioService {
             usuario.setActivo(cliente.isActivo());
             if (!cliente.isActivo()) {
                 sesionService.cerrarTodas(usuario.getId(), "CLIENTE_INACTIVO");
+                dispositivoRecordadoService.olvidarTodos(usuario.getId());
             }
         });
     }

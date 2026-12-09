@@ -3,10 +3,16 @@ package com.proyecto.servicios.seguridad;
 import com.proyecto.servicios.model.onboarding.LoginRequest;
 import com.proyecto.servicios.model.seguridad.RestablecimientoContrasenaRequest;
 import com.proyecto.servicios.model.seguridad.SolicitudRecuperacionRequest;
+import com.proyecto.servicios.entity.onboarding.Usuario;
+import com.proyecto.servicios.enums.Plataforma;
 import com.proyecto.servicios.onboarding.DatosPrueba;
+import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
+import com.proyecto.servicios.repositorys.seguridad.DispositivoRecordadoRepository;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
 import com.proyecto.servicios.soporte.PruebaIntegracion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.OffsetDateTime;
@@ -22,6 +28,13 @@ class RecuperacionContrasenaIntegrationTest extends PruebaIntegracion {
     private static final String NUEVA = "Nueva#Clave2026";
     private static final String MENSAJE_SOLICITUD =
             "Si el correo está registrado, te enviamos un código para restablecer tu contraseña";
+
+    @Autowired
+    private DispositivoRecordadoService dispositivos;
+    @Autowired
+    private DispositivoRecordadoRepository dispositivosRecordados;
+    @Autowired
+    private UsuarioRepository usuarios;
 
     @BeforeEach
     void registrar() throws Exception {
@@ -146,6 +159,19 @@ class RecuperacionContrasenaIntegrationTest extends PruebaIntegracion {
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM recuperaciones_contrasena", Integer.class)).isZero();
         assertThat(buzon.huboEnvioDentroDeTransaccion()).isFalse();
+    }
+
+    @Test
+    void restablecerBorraLasLlavesDelUsuario() throws Exception {
+        Usuario usuario = usuarios.findByCorreo(DatosPrueba.CORREO).orElseThrow();
+        dispositivos.emitir(usuario, Plataforma.WEB, "Chrome en Windows");
+        dispositivos.emitir(usuario, Plataforma.MOVIL, "Pixel 8");
+        assertThat(dispositivosRecordados.countByUsuario_Id(usuario.getId())).isEqualTo(2);
+
+        solicitar(DatosPrueba.CORREO).andExpect(status().isOk());
+        restablecer(buzon.ultimoCodigoPara(DatosPrueba.CORREO), NUEVA).andExpect(status().isOk());
+
+        assertThat(dispositivosRecordados.countByUsuario_Id(usuario.getId())).isZero();
     }
 
     private ResultActions solicitar(String correo) throws Exception {

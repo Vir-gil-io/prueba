@@ -22,6 +22,7 @@ import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
 import com.proyecto.servicios.service.exception.DemasiadosIntentosException;
 import com.proyecto.servicios.service.exception.UsuarioYaRegistradoException;
 import com.proyecto.servicios.service.exception.ValidacionException;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,13 +61,15 @@ class UsuarioServiceImplTest {
     private ControlIntentosLogin controlIntentosLogin;
     @Mock
     private BandejaCorreo bandejaCorreo;
+    @Mock
+    private DispositivoRecordadoService dispositivos;
 
     private UsuarioServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new UsuarioServiceImpl(usuarioRepository, clienteRepository, new UsuarioMapper(), passwordEncoder,
-                new PoliticaContrasena(), sesionService, controlIntentosLogin, bandejaCorreo);
+                new PoliticaContrasena(), sesionService, controlIntentosLogin, bandejaCorreo, dispositivos);
     }
 
     @Test
@@ -139,6 +142,31 @@ class UsuarioServiceImplTest {
     }
 
     @Test
+    void inactivarAlClienteOlvidaLosDispositivos() {
+        Cliente cliente = DatosPrueba.cliente(1);
+        Usuario usuario = DatosPrueba.usuario(cliente, "hash");
+        cliente.darDeBaja(OffsetDateTime.now());
+        when(usuarioRepository.findByCliente_Id(1)).thenReturn(Optional.of(usuario));
+
+        service.sincronizarConCliente(cliente);
+
+        verify(dispositivos).olvidarTodos(20);
+    }
+
+    @Test
+    void reactivarAlClienteNoLlamaAOlvidar() {
+        Cliente cliente = DatosPrueba.cliente(1);
+        Usuario usuario = DatosPrueba.usuario(cliente, "hash");
+        usuario.setActivo(false);
+        when(usuarioRepository.findByCliente_Id(1)).thenReturn(Optional.of(usuario));
+
+        service.sincronizarConCliente(cliente);
+
+        assertThat(usuario.isActivo()).isTrue();
+        verifyNoInteractions(dispositivos);
+    }
+
+    @Test
     void cambiarElCorreoDeUnClienteActivoNoCierraSuSesion() {
         Cliente cliente = DatosPrueba.cliente(1);
         Usuario usuario = DatosPrueba.usuario(cliente, "hash");
@@ -200,6 +228,24 @@ class UsuarioServiceImplTest {
                 .isInstanceOf(ValidacionException.class)
                 .hasMessage("La nueva contraseña debe ser distinta de la actual");
         verifyNoInteractions(bandejaCorreo);
+    }
+
+    @Test
+    void cambiarLaContrasenaOlvidaLosDispositivos() {
+        usuarioConContrasena();
+
+        service.cambiarContrasena(AUTENTICADO, new CambioContrasenaRequest(DatosPrueba.PASSWORD, NUEVA));
+
+        verify(dispositivos).olvidarTodos(20);
+    }
+
+    @Test
+    void unaContrasenaActualIncorrectaNoOlvidaLosDispositivos() {
+        usuarioConContrasena();
+
+        assertThatThrownBy(() -> service.cambiarContrasena(AUTENTICADO, new CambioContrasenaRequest("Otra#Clave2026", NUEVA)))
+                .isInstanceOf(ContrasenaActualIncorrectaException.class);
+        verifyNoInteractions(dispositivos);
     }
 
     @Test
