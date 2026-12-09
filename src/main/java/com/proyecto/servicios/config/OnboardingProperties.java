@@ -21,7 +21,7 @@ import java.time.ZoneId;
 @Validated
 @ConfigurationProperties(prefix = "onboarding")
 public record OnboardingProperties(
-        @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) @DefaultValue("0.00") BigDecimal saldoInicial,
+        @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) @DefaultValue("1500.00") BigDecimal saldoInicial,
         @NotBlank @DefaultValue("America/Mexico_City") String zonaHoraria) {
 
     public ZoneId zona() {

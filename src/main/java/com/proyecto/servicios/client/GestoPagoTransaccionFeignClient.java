@@ -11,11 +11,12 @@ import java.util.Map;
  * Cliente Feign de las ventas de GestoPago. El cuerpo es {@code application/x-www-form-urlencoded}
  * con {@code random} y {@code signed} (la carga cifrada); viaja en el cuerpo y no en la URL para que
  * no quede en logs de proxies. Los timeouts propios ({@code gestoPagoTransaccion}) son mayores que
- * los del catálogo porque el proveedor puede tardar hasta 62 s en responder una venta.
+ * los del catálogo porque el proveedor puede tardar hasta 62 s en responder una venta. La URL propia
+ * ({@code gestopago.transaccion.url}) permite enviar las ventas al simulador sin mover el catálogo.
  */
 @FeignClient(
         name = "gestoPagoTransaccion",
-        url = "${gestopago.service.url}",
+        url = "${gestopago.transaccion.url}",
         configuration = GestoPagoServiceClientConfiguration.class
 )
 public interface GestoPagoTransaccionFeignClient {
