@@ -36,8 +36,9 @@ services:
       # Firma de los JWT: valor aleatorio generado por Render (256 bits).
       - key: JWT_SECRET
         generateValue: true
+      # Saldo con el que abre la cuenta de cada cliente nuevo.
       - key: ONBOARDING_SALDO_INICIAL
-        value: "0.00"
+        value: "1500.00"
       # MongoDB Atlas (cadena mongodb+srv://...): se captura al crear el Blueprint.
       - key: MONGODB_URI
         sync: false
@@ -54,6 +55,10 @@ services:
         sync: false
       # Pagos de servicios (sendTx/confirmTx): llave AES-256 y vector en Base64 entregados por el proveedor.
       # Sin ellos POST /pagos responde 503 sin cobrar. En un Blueprint ya creado se agregan en Environment.
+      # GESTOPAGO_TRANSACCION_URL: URL del simulador de GestoPago (https://...onrender.com) para que las
+      # ventas no lleguen al proveedor real; el simulador usa la misma llave, vector y token que la API.
+      - key: GESTOPAGO_TRANSACCION_URL
+        sync: false
       - key: GESTOPAGO_CLAVE_CIFRADO
         sync: false
       - key: GESTOPAGO_VECTOR_CIFRADO
