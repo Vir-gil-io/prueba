@@ -16,6 +16,7 @@ import com.proyecto.servicios.service.exception.CodigoRestablecimientoNoVigenteE
 import com.proyecto.servicios.service.exception.ContrasenaInvalidaException;
 import com.proyecto.servicios.service.seguridad.CodigoRestablecimientoService;
 import com.proyecto.servicios.service.seguridad.CodigoRestablecimientoService.CodigoPreparado;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
 import com.proyecto.servicios.tools.NormalizadorTexto;
 import com.proyecto.servicios.validacion.PoliticaContrasena;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +42,7 @@ public class RecuperacionContrasenaServiceImpl implements RecuperacionContrasena
     private final ControlIntentosLogin controlIntentosLogin;
     private final SesionService sesionService;
     private final BandejaCorreo bandejaCorreo;
+    private final DispositivoRecordadoService dispositivoRecordadoService;
     private final SegundoFactorProperties propiedades;
     private final TransactionTemplate transacciones;
 
@@ -51,6 +53,7 @@ public class RecuperacionContrasenaServiceImpl implements RecuperacionContrasena
                                              ControlIntentosLogin controlIntentosLogin,
                                              SesionService sesionService,
                                              BandejaCorreo bandejaCorreo,
+                                             DispositivoRecordadoService dispositivoRecordadoService,
                                              SegundoFactorProperties propiedades,
                                              PlatformTransactionManager transactionManager) {
         this.usuarioRepository = usuarioRepository;
@@ -60,6 +63,7 @@ public class RecuperacionContrasenaServiceImpl implements RecuperacionContrasena
         this.controlIntentosLogin = controlIntentosLogin;
         this.sesionService = sesionService;
         this.bandejaCorreo = bandejaCorreo;
+        this.dispositivoRecordadoService = dispositivoRecordadoService;
         this.propiedades = propiedades;
         this.transacciones = new TransactionTemplate(transactionManager);
     }
@@ -93,6 +97,7 @@ public class RecuperacionContrasenaServiceImpl implements RecuperacionContrasena
         usuario.setPassword(passwordEncoder.encode(request.nueva()));
         controlIntentosLogin.reiniciar(correo);
         sesionService.cerrarTodas(usuario.getId(), MOTIVO_CIERRE);
+        dispositivoRecordadoService.olvidarTodos(usuario.getId());
         bandejaCorreo.encolarAvisoSeguridad(usuario, EventoSeguridad.CONTRASENA_RESTABLECIDA);
         log.info("Usuario id={} restableció su contraseña", usuario.getId());
     }

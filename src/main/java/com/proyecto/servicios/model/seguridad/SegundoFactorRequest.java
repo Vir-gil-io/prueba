@@ -14,11 +14,25 @@ public record SegundoFactorRequest(
 
         @Schema(example = "CORREO") @NotNull(message = "es obligatorio") MetodoSegundoFactor metodo,
 
-        @Schema(example = "123456")
-        @NotBlank(message = "es obligatorio") @Size(max = 20, message = "no debe exceder 20 caracteres") String codigo) {
+        @Schema(description = "Código de 6 dígitos, código de recuperación o, con DISPOSITIVO, la llave guardada",
+                example = "123456")
+        @NotBlank(message = "es obligatorio") @Size(max = 64, message = "no debe exceder 64 caracteres") String codigo,
+
+        @Schema(description = "Con true y un código correcto, el cliente recibe una llave para no volver a escribir "
+                + "un código en este dispositivo hasta la medianoche. Opcional; false por omisión.", example = "true")
+        Boolean recordarDispositivo) {
+
+    public SegundoFactorRequest(String desafio, MetodoSegundoFactor metodo, String codigo) {
+        this(desafio, metodo, codigo, null);
+    }
+
+    public boolean pideRecordarDispositivo() {
+        return Boolean.TRUE.equals(recordarDispositivo);
+    }
 
     @Override
     public String toString() {
-        return "SegundoFactorRequest[desafio=" + desafio + ", metodo=" + metodo + ", codigo=***]";
+        return "SegundoFactorRequest[desafio=" + desafio + ", metodo=" + metodo + ", codigo=***, recordarDispositivo="
+                + recordarDispositivo + "]";
     }
 }

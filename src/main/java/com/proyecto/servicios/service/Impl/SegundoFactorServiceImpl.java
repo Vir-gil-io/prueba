@@ -21,6 +21,7 @@ import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.CodigoIncorrectoException;
 import com.proyecto.servicios.service.exception.TotpNoActivoException;
 import com.proyecto.servicios.service.exception.TotpYaActivoException;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
 import com.proyecto.servicios.service.seguridad.GeneradorCodigos;
 import com.proyecto.servicios.service.seguridad.SecretosSegundoFactor;
 import com.proyecto.servicios.service.seguridad.Totp;
@@ -53,6 +54,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
     private final UsuarioRepository usuarios;
     private final SesionService sesionService;
     private final BandejaCorreo bandejaCorreo;
+    private final DispositivoRecordadoService dispositivoRecordadoService;
     private final SecretosSegundoFactor secretos;
     private final GeneradorCodigos generador;
     private final ControlIntentosLogin controlIntentos;
@@ -64,6 +66,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
                                     UsuarioRepository usuarios,
                                     SesionService sesionService,
                                     BandejaCorreo bandejaCorreo,
+                                    DispositivoRecordadoService dispositivoRecordadoService,
                                     SecretosSegundoFactor secretos,
                                     GeneradorCodigos generador,
                                     ControlIntentosLogin controlIntentos,
@@ -74,6 +77,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         this.usuarios = usuarios;
         this.sesionService = sesionService;
         this.bandejaCorreo = bandejaCorreo;
+        this.dispositivoRecordadoService = dispositivoRecordadoService;
         this.secretos = secretos;
         this.generador = generador;
         this.controlIntentos = controlIntentos;
@@ -150,6 +154,7 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         totps.deleteById(usuario.getId());
         codigos.borrarDe(usuario.getId());
         sesionService.cerrarTodas(usuario.getId(), MOTIVO_REINICIO);
+        dispositivoRecordadoService.olvidarTodos(usuario.getId());
         log.info("Ejecutivo id={} reinició el segundo factor del usuario id={}", ejecutivo.usuarioId(), usuario.getId());
         bandejaCorreo.encolarAvisoSeguridad(usuario, EventoSeguridad.SEGUNDO_FACTOR_REINICIADO);
     }

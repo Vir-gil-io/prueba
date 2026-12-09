@@ -14,6 +14,7 @@ public class MetodoNoDisponibleException extends ReglaNegocioException {
             case CORREO -> "código por correo";
             case TOTP -> "app autenticadora";
             case RECUPERACION -> "código de recuperación";
+            case DISPOSITIVO -> "este dispositivo";
         };
     }
 }

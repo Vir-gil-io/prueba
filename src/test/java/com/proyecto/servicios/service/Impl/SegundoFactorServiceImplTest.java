@@ -23,6 +23,7 @@ import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.CodigoIncorrectoException;
 import com.proyecto.servicios.service.exception.TotpNoActivoException;
 import com.proyecto.servicios.service.exception.TotpYaActivoException;
+import com.proyecto.servicios.service.seguridad.DispositivoRecordadoService;
 import com.proyecto.servicios.service.seguridad.GeneradorCodigos;
 import com.proyecto.servicios.service.seguridad.SecretosSegundoFactor;
 import com.proyecto.servicios.service.seguridad.Totp;
@@ -78,6 +79,8 @@ class SegundoFactorServiceImplTest {
     private SesionService sesionService;
     @Mock
     private BandejaCorreo bandejaCorreo;
+    @Mock
+    private DispositivoRecordadoService dispositivos;
 
     private final Usuario usuario = DatosPrueba.usuario(DatosPrueba.cliente(1), "hash");
 
@@ -90,8 +93,8 @@ class SegundoFactorServiceImplTest {
                 new SeguridadProperties.Login(3, Duration.ofMinutes(15)),
                 new SeguridadProperties.Cors(List.of()),
                 4, new SeguridadProperties.EjecutivoInicial("", ""));
-        service = new SegundoFactorServiceImpl(totps, codigos, usuarios, sesionService, bandejaCorreo, secretos,
-                new GeneradorCodigos(), new ControlIntentosLogin(seguridad, reloj), propiedades, reloj);
+        service = new SegundoFactorServiceImpl(totps, codigos, usuarios, sesionService, bandejaCorreo, dispositivos,
+                secretos, new GeneradorCodigos(), new ControlIntentosLogin(seguridad, reloj), propiedades, reloj);
         lenient().when(usuarios.getReferenceById(20)).thenReturn(usuario);
         lenient().when(totps.save(any())).then(returnsFirstArg());
         lenient().when(totps.bloquear(20)).thenReturn(Optional.empty());
@@ -237,6 +240,15 @@ class SegundoFactorServiceImplTest {
         verify(codigos).borrarDe(20);
         verify(sesionService).cerrarTodas(20, "SEGUNDO_FACTOR_REINICIADO");
         verify(bandejaCorreo).encolarAvisoSeguridad(usuario, EventoSeguridad.SEGUNDO_FACTOR_REINICIADO);
+    }
+
+    @Test
+    void reiniciarOlvidaLosDispositivos() {
+        when(usuarios.findByCliente_Id(1)).thenReturn(Optional.of(usuario));
+
+        service.reiniciar(new ReinicioSegundoFactorRequest(1), EJECUTIVO);
+
+        verify(dispositivos).olvidarTodos(20);
     }
 
     @Test
